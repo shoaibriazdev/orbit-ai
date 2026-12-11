@@ -1,5 +1,16 @@
 # Setup — local development (Windows) and production (Linux VPS)
 
+## 0. Quick start on Windows (one command)
+
+Open PowerShell in the project folder and run:
+
+```powershell
+cd $HOME\Documents\ai-social-os
+powershell -ExecutionPolicy Bypass -File scripts\start-windows.ps1
+```
+
+It checks the tools, starts Docker + PostgreSQL + Valkey, creates `.env` with new secrets (first run only), installs packages, runs migrations and opens the 5 service windows and the dashboard. Run it again any time to start everything.
+
 ## 1. What you need
 
 | Tool | Version | Windows install (PowerShell, run as normal user) |

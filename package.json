@@ -12,7 +12,7 @@
     "node": ">=20.11"
   },
   "scripts": {
-    "migrate": "tsx packages/db/src/migrate.ts",
+    "migrate": "node --env-file=.env --import tsx packages/db/src/migrate.ts",
     "dev:api": "npm -w @aisos/api run dev",
     "dev:worker": "npm -w @aisos/worker run dev",
     "dev:web": "npm -w @aisos/web run dev",
@@ -21,7 +21,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && npm -w @aisos/web run typecheck",
     "test": "vitest run",
     "build:web": "npm -w @aisos/web run build",
-    "secrets": "node scripts/gen-secrets.mjs"
+    "secrets": "node scripts/gen-secrets.mjs",
+    "start:windows": "powershell -ExecutionPolicy Bypass -File scripts/start-windows.ps1"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
