@@ -1,0 +1,1 @@
+.claude-plugin .github .gitignore .releaserc.json AGENTS.md CLAUDE.md CONTRIBUTING.md LICENSE README.md RELEASING.md SKILL.md biome.json docs llms.txt logo.png mcpb package.json pnpm-lock.yaml pnpm-workspace.yaml scripts server.json src tests tsconfig.json tsup.config.ts vitest.config.ts

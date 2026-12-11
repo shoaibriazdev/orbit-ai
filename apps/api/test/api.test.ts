@@ -1,0 +1,373 @@
+// Integration tests: real Fastify app, real PostgreSQL (RLS active), real Redis/Valkey.
+// The only stub is a local HTTP server standing in for an AI provider (marked below).
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import type { FastifyInstance } from 'fastify';
+import { Queue } from 'bullmq';
+import { totpCode } from '@aisos/core';
+import { closePool } from '@aisos/db';
+import { adminDb, appDb, Client, makeApp, multipart, PNG_1PX } from './helpers';
+
+let app: FastifyInstance;
+let owner: Client;
+let orgA = '';
+let wsA = '';
+let stub: Server;
+let stubUrl = '';
+let editorPassword = '';
+let lastStubBody: any = null;
+
+beforeAll(async () => {
+  app = await makeApp();
+  owner = new Client(app);
+  // LOCAL STUB of an OpenAI-compatible provider (format test only, not evidence of a real provider).
+  stub = createServer((req, res) => {
+    let raw = '';
+    req.on('data', (c) => (raw += c));
+    req.on('end', () => {
+      res.setHeader('content-type', 'application/json');
+      if (req.headers.authorization !== 'Bearer sk-test-SECRET123') {
+        res.statusCode = 401;
+        return res.end(JSON.stringify({ error: { message: 'bad key' } }));
+      }
+      if (req.url === '/v1/models') return res.end(JSON.stringify({ data: [{ id: 'stub-model' }] }));
+      const body = JSON.parse(raw);
+      lastStubBody = body;
+      return res.end(JSON.stringify({ model: body.model, choices: [{ message: { content: 'stub reply' } }], usage: { prompt_tokens: 1000, completion_tokens: 500 } }));
+    });
+  });
+  await new Promise<void>((r) => stub.listen(0, '127.0.0.1', () => r()));
+  stubUrl = `http://127.0.0.1:${(stub.address() as AddressInfo).port}/v1`;
+});
+
+afterAll(async () => {
+  await app.close();
+  await closePool();
+  await new Promise<void>((r) => stub.close(() => r()));
+});
+
+describe('setup and authentication', () => {
+  it('reports first-run setup and rejects weak passwords', async () => {
+    expect((await owner.get('/auth/setup-status')).json()).toEqual({ needsSetup: true });
+    const weak = await owner.post('/auth/setup', { name: 'A', email: 'a@x.com', password: 'short', orgName: 'X' });
+    expect(weak.statusCode).toBe(400);
+  });
+
+  it('creates the platform admin and organization once', async () => {
+    const r = await owner.post('/auth/setup', { name: 'Shoaib', email: 'owner@example.com', password: 'Str0ng-pass-123', orgName: 'Agency A' });
+    expect(r.statusCode).toBe(200);
+    orgA = r.json().orgId;
+    const again = await new Client(app).post('/auth/setup', { name: 'B', email: 'b@example.com', password: 'Str0ng-pass-123', orgName: 'B' });
+    expect(again.statusCode).toBe(409);
+    const me = (await owner.get('/auth/me')).json();
+    expect(me.user.isPlatformAdmin).toBe(true);
+    expect(me.orgs[0]).toMatchObject({ id: orgA, role: 'owner' });
+  });
+
+  it('blocks state-changing requests without the CSRF header', async () => {
+    const r = await app.inject({ method: 'POST', url: '/auth/logout', headers: { cookie: owner.cookie } });
+    expect(r.statusCode).toBe(403);
+  });
+
+  it('rejects wrong passwords and accepts correct ones', async () => {
+    const c = new Client(app);
+    expect((await c.post('/auth/login', { email: 'owner@example.com', password: 'wrong-password-1' })).statusCode).toBe(401);
+    const ok = await c.post('/auth/login', { email: 'OWNER@example.com', password: 'Str0ng-pass-123' });
+    expect(ok.json()).toEqual({ ok: true, mfaRequired: false });
+    expect((await c.get('/auth/me')).statusCode).toBe(200);
+    await c.post('/auth/logout');
+    expect((await c.get('/auth/me')).statusCode).toBe(401);
+  });
+});
+
+describe('companies, brand and knowledge base', () => {
+  it('creates a company with a brand profile', async () => {
+    const r = await owner.post(`/orgs/${orgA}/workspaces`, { name: 'Mobile Cares', industry: 'Phone repair', website: 'https://mobilecares.site', country: 'US' });
+    expect(r.statusCode).toBe(200);
+    wsA = r.json().workspace.id;
+    const b = await owner.put(`/orgs/${orgA}/workspaces/${wsA}/brand`, {
+      tagline: 'Fast phone repair',
+      voice: 'Friendly, simple English',
+      colors: [{ name: 'Primary', hex: '#4169E1' }],
+      languages: ['en', 'ur'],
+      dontSay: ['guaranteed results'],
+    });
+    expect(b.statusCode).toBe(200);
+    expect(b.json().brand.colors[0].hex).toBe('#4169E1');
+    const bad = await owner.put(`/orgs/${orgA}/workspaces/${wsA}/brand`, { colors: [{ name: 'x', hex: 'red' }] });
+    expect(bad.statusCode).toBe(400);
+  });
+
+  it('verification is cleared when verified knowledge is edited', async () => {
+    const created = await owner.post(`/orgs/${orgA}/workspaces/${wsA}/kb`, { kind: 'price', title: 'Screen repair', content: 'iPhone 13 screen: $129', verified: true });
+    expect(created.json().item.verified).toBe(true);
+    const id = created.json().item.id;
+    const edited = await owner.patch(`/orgs/${orgA}/workspaces/${wsA}/kb/${id}`, { content: 'iPhone 13 screen: $139' });
+    expect(edited.json().item.verified).toBe(false);
+    const list = await owner.get(`/orgs/${orgA}/workspaces/${wsA}/kb?kind=price`);
+    expect(list.json().items).toHaveLength(1);
+  });
+});
+
+describe('tenant isolation and roles', () => {
+  let editor: Client;
+  let orgB = '';
+  let wsB = '';
+
+  it('adds a member with a one-time password and enforces their role', async () => {
+    const add = await owner.post(`/orgs/${orgA}/members`, { email: 'editor@example.com', name: 'Ed', role: 'editor' });
+    expect(add.statusCode).toBe(200);
+    const temp = add.json().tempPassword;
+    editorPassword = temp;
+    expect(temp).toBeTruthy();
+    editor = new Client(app);
+    expect((await editor.post('/auth/login', { email: 'editor@example.com', password: temp })).statusCode).toBe(200);
+    // editor can read companies but not configure AI or manage members
+    expect((await editor.get(`/orgs/${orgA}/workspaces`)).statusCode).toBe(200);
+    expect((await editor.post(`/orgs/${orgA}/ai/providers`, { kind: 'ollama', label: 'x', defaultModel: 'm' })).statusCode).toBe(403);
+    expect((await editor.post(`/orgs/${orgA}/members`, { email: 'z@example.com', name: 'Z', role: 'analyst' })).statusCode).toBe(403);
+    // admins cannot create owners
+    const promote = await owner.patch(`/orgs/${orgA}/members/${add.json().userId}`, { role: 'admin' });
+    expect(promote.statusCode).toBe(200);
+  });
+
+  it('a second organization is invisible to the first', async () => {
+    const r = await editor.post('/orgs', { name: 'Agency B' });
+    orgB = r.json().org.id;
+    const ws = await editor.post(`/orgs/${orgB}/workspaces`, { name: 'Secret Client' });
+    wsB = ws.json().workspace.id;
+
+    // Owner of A has no membership in B
+    expect((await owner.get(`/orgs/${orgB}/workspaces`)).statusCode).toBe(404);
+    // Using A's org id with B's workspace id must not leak (RLS)
+    expect((await owner.get(`/orgs/${orgA}/workspaces/${wsB}`)).statusCode).toBe(404);
+    expect((await owner.get(`/orgs/${orgA}/workspaces/${wsB}/kb`)).statusCode).toBe(404);
+    const listA = (await owner.get(`/orgs/${orgA}/workspaces`)).json().workspaces.map((w: any) => w.id);
+    expect(listA).toContain(wsA);
+    expect(listA).not.toContain(wsB);
+  });
+
+  it('RLS holds at the database level for the app role', async () => {
+    const db = await appDb();
+    try {
+      await db.query('begin');
+      // no org selected: no tenant rows at all
+      expect((await db.query('select count(*)::int n from workspaces')).rows[0].n).toBe(0);
+      await db.query("select set_config('app.org_id', $1, true)", [orgA]);
+      expect((await db.query('select count(*)::int n from workspaces where id = $1', [wsB])).rows[0].n).toBe(0);
+      // cannot write a row for another org
+      await expect(db.query("insert into workspaces (org_id, name) values ($1, 'x')", [orgB])).rejects.toThrow(/row-level security/);
+      await db.query('rollback');
+      // the app role has no DELETE privilege anywhere, and cannot edit the audit log
+      await expect(db.query('delete from workspaces')).rejects.toThrow(/permission denied/);
+      await expect(db.query("update audit_log set action = 'x'")).rejects.toThrow(/permission denied/);
+    } finally {
+      await db.end();
+    }
+  });
+});
+
+describe('audit log', () => {
+  it('verifies the hash chain and detects tampering', async () => {
+    const ok = await owner.get(`/orgs/${orgA}/audit/verify`);
+    expect(ok.json()).toMatchObject({ ok: true });
+    expect(ok.json().checked).toBeGreaterThan(3);
+    const entries = (await owner.get(`/orgs/${orgA}/audit?limit=5`)).json().entries;
+    expect(entries[0].action).toBeTruthy();
+
+    const admin = await adminDb();
+    try {
+      const id = entries.at(-1).id;
+      await admin.query(`update audit_log set data = '{"tampered":true}' where id = $1`, [id]);
+      const bad = await owner.get(`/orgs/${orgA}/audit/verify`);
+      expect(bad.json()).toMatchObject({ ok: false, brokenAtId: String(id) });
+    } finally {
+      await admin.end();
+    }
+  });
+});
+
+describe('AI providers (stub endpoint)', () => {
+  let providerId = '';
+
+  it('stores the API key encrypted and never returns it', async () => {
+    const r = await owner.post(`/orgs/${orgA}/ai/providers`, {
+      kind: 'openai_compatible', label: 'Stub', baseUrl: stubUrl, apiKey: 'sk-test-SECRET123', defaultModel: 'stub-model',
+      monthlyBudgetUsd: 0.01, priceInputPerM: 5, priceOutputPerM: 10,
+    });
+    expect(r.statusCode).toBe(200);
+    providerId = r.json().provider.id;
+    expect(JSON.stringify(r.json())).not.toContain('SECRET123');
+    expect(r.json().provider.hasApiKey).toBe(true);
+    const admin = await adminDb();
+    try {
+      const raw = (await admin.query('select api_key_enc from ai_providers where id = $1', [providerId])).rows[0].api_key_enc;
+      expect(raw).not.toContain('SECRET123');
+      expect(raw.startsWith('v1:')).toBe(true);
+    } finally {
+      await admin.end();
+    }
+  });
+
+  it('tests the connection, completes, meters usage and enforces the budget', async () => {
+    const t = await owner.post(`/orgs/${orgA}/ai/providers/${providerId}/test`);
+    expect(t.json()).toMatchObject({ ok: true, models: ['stub-model'] });
+    await owner.post(`/orgs/${orgA}/workspaces/${wsA}/kb`, { kind: 'location', title: 'Opening hours', content: 'Mon-Fri 11am-7pm', verified: true });
+    const c1 = await owner.post(`/orgs/${orgA}/ai/complete`, { prompt: 'hello', workspaceId: wsA, useCompanyContext: true });
+    expect(c1.statusCode).toBe(200);
+    // Only VERIFIED knowledge reaches the model: the unverified price edited earlier must not.
+    expect(c1.json().grounding).toEqual({ brand: true, facts: 1 });
+    const sys = lastStubBody.messages[0];
+    expect(sys.role).toBe('system');
+    expect(sys.content).toContain('Mon-Fri 11am-7pm');
+    expect(sys.content).not.toContain('$139');
+    expect(sys.content).toContain('guaranteed results'); // brand "never say" rule
+    expect(c1.json()).toMatchObject({ text: 'stub reply', inputTokens: 1000, outputTokens: 500 });
+    expect(c1.json().costUsd).toBeCloseTo(0.01); // 1000*5/1e6 + 500*10/1e6
+    // budget of $0.01 is now used up -> provider skipped
+    const c2 = await owner.post(`/orgs/${orgA}/ai/complete`, { prompt: 'again' });
+    expect(c2.statusCode).toBe(502);
+    expect(c2.json().error.message).toMatch(/budget/);
+    const usage = (await owner.get(`/orgs/${orgA}/ai/usage`)).json();
+    expect(usage.byModel[0]).toMatchObject({ model: 'stub-model', calls: 1, input_tokens: 1000 });
+  });
+
+  it('rejects private endpoints when not allowed', async () => {
+    process.env.AI_ALLOW_PRIVATE_ENDPOINTS = 'false';
+    try {
+      const r = await owner.post(`/orgs/${orgA}/ai/providers`, { kind: 'openai_compatible', label: 'Internal', baseUrl: 'http://169.254.169.254/v1', defaultModel: 'x' });
+      expect(r.statusCode).toBe(400);
+      expect(r.json().error.code).toBe('UNSAFE_URL');
+    } finally {
+      process.env.AI_ALLOW_PRIVATE_ENDPOINTS = 'true';
+    }
+  });
+});
+
+describe('media library', () => {
+  it('uploads, enqueues a probe job, serves a signed URL and archives', async () => {
+    const mp = multipart({ license: 'Own footage' }, { name: 'logo.png', type: 'image/png', data: PNG_1PX });
+    const up = await owner.req('POST', `/orgs/${orgA}/workspaces/${wsA}/media`, mp.body, { 'content-type': mp.contentType });
+    expect(up.statusCode).toBe(200);
+    const asset = up.json().asset;
+    expect(asset).toMatchObject({ kind: 'image', sizeBytes: PNG_1PX.length, license: 'Own footage', probeStatus: 'pending' });
+
+    const q = new Queue('media', { connection: { host: '127.0.0.1', port: 6379, db: 15 } });
+    try {
+      const job = await q.getJob(`probe-${asset.id}`);
+      expect(job?.name).toBe('probe');
+      expect(job?.data.orgId).toBe(orgA);
+    } finally {
+      await q.close();
+    }
+
+    const detail = (await owner.get(`/orgs/${orgA}/workspaces/${wsA}/media/${asset.id}`)).json();
+    const file = await app.inject({ method: 'GET', url: detail.url });
+    expect(file.statusCode).toBe(200);
+    expect(Buffer.from(file.rawPayload).equals(PNG_1PX)).toBe(true);
+    const tampered = await app.inject({ method: 'GET', url: detail.url.replace(/sig=.{4}/, 'sig=AAAA') });
+    expect(tampered.statusCode).toBe(403);
+
+    const arch = await owner.post(`/orgs/${orgA}/workspaces/${wsA}/media/${asset.id}/archive`, { archived: true });
+    expect(arch.statusCode).toBe(200);
+    expect((await owner.get(`/orgs/${orgA}/workspaces/${wsA}/media`)).json().assets).toHaveLength(0);
+  });
+
+  it('rejects unsupported file types', async () => {
+    const mp = multipart({}, { name: 'run.exe', type: 'application/octet-stream', data: Buffer.from('MZ') });
+    const r = await owner.req('POST', `/orgs/${orgA}/workspaces/${wsA}/media`, mp.body, { 'content-type': mp.contentType });
+    expect(r.statusCode).toBe(415);
+  });
+});
+
+describe('social accounts', () => {
+  it('lists platforms honestly and refuses unbuilt connections', async () => {
+    const r = (await owner.get(`/orgs/${orgA}/workspaces/${wsA}/social`)).json();
+    expect(r.providers).toHaveLength(9);
+    expect(r.providers.every((p: any) => p.implemented === false && p.platformAppConfigured === false)).toBe(true);
+    const c = await owner.post(`/orgs/${orgA}/workspaces/${wsA}/social/youtube/connect`);
+    expect(c.statusCode).toBe(501);
+  });
+
+  it('platform admin can store OAuth app credentials encrypted', async () => {
+    const s = await owner.put('/platform/oauth-apps/youtube', { clientId: 'client-123456789.apps.googleusercontent.com', clientSecret: 'GOCSPX-supersecret' });
+    expect(s.statusCode).toBe(200);
+    const settings = (await owner.get('/platform/settings')).json();
+    const yt = settings.oauthApps.find((a: any) => a.provider === 'youtube');
+    expect(yt.configured).toBe(true);
+    expect(JSON.stringify(settings)).not.toContain('supersecret');
+    const admin = await adminDb();
+    try {
+      const raw = (await admin.query("select secret_enc from platform_settings where key = 'oauth.youtube'")).rows[0].secret_enc;
+      expect(raw).not.toContain('supersecret');
+    } finally {
+      await admin.end();
+    }
+  });
+
+  it('disconnect wipes stored tokens', async () => {
+    const admin = await adminDb();
+    let id = '';
+    try {
+      id = (
+        await admin.query(
+          `insert into social_accounts (org_id, workspace_id, provider, external_id, display_name, token_enc, refresh_enc)
+           values ($1,$2,'youtube','UC123','Test channel','v1:a:b:c','v1:a:b:c') returning id`,
+          [orgA, wsA],
+        )
+      ).rows[0].id;
+    } finally {
+      await admin.end();
+    }
+    const r = await owner.post(`/orgs/${orgA}/workspaces/${wsA}/social/accounts/${id}/disconnect`);
+    expect(r.json().account.status).toBe('disconnected');
+    const admin2 = await adminDb();
+    try {
+      const row = (await admin2.query('select token_enc, refresh_enc from social_accounts where id = $1', [id])).rows[0];
+      expect(row).toEqual({ token_enc: null, refresh_enc: null });
+    } finally {
+      await admin2.end();
+    }
+  });
+});
+
+describe('emergency stop', () => {
+  it('stops and resumes autopilot for an organization', async () => {
+    await owner.post(`/orgs/${orgA}/autopilot`, { stopped: true, reason: 'test' });
+    expect((await owner.get(`/orgs/${orgA}/overview`)).json().autopilot.orgStopped).toBe(true);
+    await owner.post(`/orgs/${orgA}/autopilot`, { stopped: false });
+    expect((await owner.get(`/orgs/${orgA}/overview`)).json().autopilot.orgStopped).toBe(false);
+  });
+});
+
+describe('two-factor authentication', () => {
+  it('enables TOTP, then requires the code at login', async () => {
+    const s = (await owner.post('/auth/2fa/setup')).json();
+    expect(s.otpauthUrl).toMatch(/^otpauth:\/\/totp\//);
+    expect((await owner.post('/auth/2fa/enable', { code: '000000' })).statusCode).toBe(400);
+    expect((await owner.post('/auth/2fa/enable', { code: totpCode(s.secret) })).statusCode).toBe(200);
+
+    const c = new Client(app);
+    const l = await c.post('/auth/login', { email: 'owner@example.com', password: 'Str0ng-pass-123' });
+    expect(l.json().mfaRequired).toBe(true);
+    expect((await c.get('/auth/me')).statusCode).toBe(401); // half-signed-in session has no access
+    expect((await c.post('/auth/login/mfa', { code: '123456' })).statusCode).toBe(401);
+    expect((await c.post('/auth/login/mfa', { code: totpCode(s.secret) })).statusCode).toBe(200);
+    expect((await c.get('/auth/me')).statusCode).toBe(200);
+  });
+
+  it('REQUIRE_ADMIN_2FA blocks admins without 2FA', async () => {
+    process.env.REQUIRE_ADMIN_2FA = 'true';
+    try {
+      const c = new Client(app);
+      expect((await c.post('/auth/login', { email: 'editor@example.com', password: editorPassword })).statusCode).toBe(200);
+      const blocked = await c.get(`/orgs/${orgA}/workspaces`); // editor was promoted to admin and has no 2FA
+      expect(blocked.statusCode).toBe(403);
+      expect(blocked.json().error.code).toBe('MFA_REQUIRED');
+      expect((await owner.get(`/orgs/${orgA}/workspaces`)).statusCode).toBe(200); // owner has 2FA
+    } finally {
+      process.env.REQUIRE_ADMIN_2FA = 'false';
+    }
+  });
+});

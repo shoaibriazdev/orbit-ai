@@ -1,0 +1,46 @@
+@import 'tailwindcss';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: 'Inter', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
+  --color-brand-50: #f2f1ff;
+  --color-brand-100: #e5e3ff;
+  --color-brand-200: #cdc9ff;
+  --color-brand-300: #aba2ff;
+  --color-brand-400: #8b78ff;
+  --color-brand-500: #6d4cff;
+  --color-brand-600: #5b2ff5;
+  --color-brand-700: #4c22d6;
+  --color-brand-800: #3f1ead;
+  --color-brand-900: #331c88;
+  --color-ink-950: #0b0b12;
+  --color-ink-900: #11111b;
+  --color-ink-850: #161623;
+  --color-ink-800: #1c1c2b;
+  --color-ink-700: #2a2a3d;
+}
+
+html {
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  @apply bg-zinc-50 text-zinc-900 dark:bg-ink-950 dark:text-zinc-100;
+}
+
+.app-grid-bg {
+  background-image:
+    radial-gradient(60rem 30rem at 110% -10%, rgb(109 76 255 / 0.10), transparent 60%),
+    radial-gradient(40rem 24rem at -10% 110%, rgb(14 165 233 / 0.08), transparent 60%);
+}
+
+.dark .app-grid-bg {
+  background-image:
+    radial-gradient(60rem 30rem at 110% -10%, rgb(109 76 255 / 0.18), transparent 60%),
+    radial-gradient(40rem 24rem at -10% 110%, rgb(14 165 233 / 0.10), transparent 60%);
+}
+
+::selection {
+  background: rgb(109 76 255 / 0.25);
+}

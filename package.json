@@ -1,0 +1,33 @@
+{
+  "name": "ai-social-os",
+  "private": true,
+  "version": "0.1.0",
+  "license": "UNLICENSED",
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=20.11"
+  },
+  "scripts": {
+    "migrate": "tsx packages/db/src/migrate.ts",
+    "dev:api": "npm -w @aisos/api run dev",
+    "dev:worker": "npm -w @aisos/worker run dev",
+    "dev:web": "npm -w @aisos/web run dev",
+    "start:api": "npm -w @aisos/api run start",
+    "start:worker": "npm -w @aisos/worker run start",
+    "typecheck": "tsc -p tsconfig.json --noEmit && npm -w @aisos/web run typecheck",
+    "test": "vitest run",
+    "build:web": "npm -w @aisos/web run build",
+    "secrets": "node scripts/gen-secrets.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/pg": "^8.11.10",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vitest": "^3.0.0"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "name": "@aisos/worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --env-file=../../.env --import tsx --watch src/index.ts",
+    "start": "node --env-file=../../.env --import tsx src/index.ts"
+  },
+  "dependencies": {
+    "@aisos/core": "*",
+    "@aisos/db": "*",
+    "bullmq": "^5.34.0",
+    "ioredis": "^5.4.2"
+  }
+}

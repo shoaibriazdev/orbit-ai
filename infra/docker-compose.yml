@@ -1,0 +1,98 @@
+# AI Social OS — full stack for a Linux VPS (or Docker Desktop on Windows).
+# STATUS: written in M1 but NOT yet run — Docker was not available in the build environment.
+# It will be verified in M7 (vertical-slice hardening). See docs/SETUP.md.
+#
+#   cp .env.example .env   # fill in, then:
+#   docker compose -f infra/docker-compose.yml --env-file .env up -d --build
+#   docker compose -f infra/docker-compose.yml run --rm migrate
+
+name: aisos
+
+x-node-env: &node-env
+  MASTER_KEY: ${MASTER_KEY:?set MASTER_KEY}
+  DATABASE_URL: postgres://aisos_app:${DATABASE_APP_PASSWORD}@postgres:5432/aisos
+  REDIS_URL: redis://valkey:6379
+  STORAGE_DIR: /data/storage
+  COOKIE_SECURE: ${COOKIE_SECURE:-true}
+  REQUIRE_ADMIN_2FA: ${REQUIRE_ADMIN_2FA:-true}
+  AI_ALLOW_PRIVATE_ENDPOINTS: ${AI_ALLOW_PRIVATE_ENDPOINTS:-false}
+  MEDIA_SERVICE_URL: http://media-api:8000
+  PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost}
+  API_HOST: 0.0.0.0
+  API_PORT: 4000
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: { test: ['CMD-SHELL', 'pg_isready -U postgres'], interval: 5s, retries: 20 }
+
+  valkey:
+    image: valkey/valkey:8-alpine
+    restart: unless-stopped
+    command: ['valkey-server', '--appendonly', 'yes', '--maxmemory-policy', 'noeviction']
+    volumes: [valkeydata:/data]
+
+  migrate:
+    build: { context: .., dockerfile: infra/node.Dockerfile }
+    profiles: [tools]
+    command: ['node', '--import', 'tsx', 'packages/db/src/migrate.ts']
+    environment:
+      <<: *node-env
+      DATABASE_ADMIN_URL: postgres://postgres:${POSTGRES_PASSWORD}@postgres:5432/postgres
+      DATABASE_APP_PASSWORD: ${DATABASE_APP_PASSWORD}
+    depends_on: { postgres: { condition: service_healthy } }
+
+  api:
+    build: { context: .., dockerfile: infra/node.Dockerfile }
+    restart: unless-stopped
+    command: ['node', '--import', 'tsx', 'apps/api/src/server.ts']
+    environment: *node-env
+    volumes: [storage:/data/storage]
+    depends_on: [postgres, valkey]
+
+  worker:
+    build: { context: .., dockerfile: infra/node.Dockerfile }
+    restart: unless-stopped
+    command: ['node', '--import', 'tsx', 'apps/worker/src/index.ts']
+    environment: *node-env
+    depends_on: [postgres, valkey]
+
+  web:
+    build: { context: .., dockerfile: infra/web.Dockerfile }
+    restart: unless-stopped
+    environment:
+      API_ORIGIN: http://api:4000
+    depends_on: [api]
+
+  media-api:
+    build: { context: ../services/media }
+    restart: unless-stopped
+    command: ['uvicorn', 'app.main:app', '--host', '0.0.0.0', '--port', '8000']
+
+  media-worker:
+    build: { context: ../services/media }
+    restart: unless-stopped
+    command: ['python', '-m', 'app.worker']
+    environment:
+      DATABASE_URL: postgres://aisos_app:${DATABASE_APP_PASSWORD}@postgres:5432/aisos
+      REDIS_URL: redis://valkey:6379
+      STORAGE_DIR: /data/storage
+      MEDIA_DEVICE: ${MEDIA_DEVICE:-auto}
+    volumes: [storage:/data/storage]
+    depends_on: [postgres, valkey]
+
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports: ['80:80']
+    volumes: ['./nginx.conf:/etc/nginx/conf.d/default.conf:ro']
+    depends_on: [web, api]
+
+volumes:
+  pgdata:
+  valkeydata:
+  storage:

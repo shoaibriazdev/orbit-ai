@@ -1,0 +1,1 @@
+.dockerignore .github .gitignore CITATION.cff CONTRIBUTING.md Dockerfile LICENSE MANIFEST.in README.md RELEASE-PLAN.md THIRD-PARTY.md appveyor.yml benchmark dist docs packaging pyproject.toml scenedetect.cfg scenedetect scripts tests website

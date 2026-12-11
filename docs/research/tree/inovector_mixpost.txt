@@ -1,0 +1,1 @@
+.editorconfig .env.example .gitattributes .github .gitignore CHANGELOG.md LICENSE.md README.md SECURITY.md art composer.json config database package-lock.json package.json phpunit.xml.dist resources routes src tests vite.config.js

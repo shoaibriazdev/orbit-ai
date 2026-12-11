@@ -1,0 +1,1 @@
+.dockerignore .env.example .eslintignore .eslintrc.json .github .gitignore AGENTS.md CHANGELOG.md CLAUDE.md CONTRIBUTING.md Dockerfile LICENSE README.md SECURITY.md docker-compose.yml docs next.config.mjs package-lock.json package.json postcss.config.mjs prisma scripts src tailwind.config.ts tsconfig.json vitest.config.ts vitest.setup.ts

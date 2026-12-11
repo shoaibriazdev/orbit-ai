@@ -1,0 +1,1 @@
+.github .gitignore CONTRIBUTING.md LICENSE MANIFEST.in README.md benchmark docker faster_whisper requirements.conversion.txt requirements.txt setup.cfg setup.py tests

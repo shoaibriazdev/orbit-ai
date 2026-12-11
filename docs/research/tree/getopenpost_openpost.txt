@@ -1,0 +1,1 @@
+.agents .dockerignore .env.example .envrc .fallowrc.jsonc .gitattributes .github .gitignore .gitleaks.toml .oxfmtrc.json .rgignore AGENTS.md CHANGELOG.md DESIGN.md LICENSE PRODUCT.md README.md apps assets bun.lock bunfig.toml changes config deploy devenv.lock devenv.nix devenv.yaml docker-compose.yml docs licenses package.json packages patches scripts tests turbo.json

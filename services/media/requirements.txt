@@ -1,0 +1,11 @@
+fastapi>=0.115
+uvicorn[standard]>=0.32
+pydantic>=2.9
+psycopg[binary]>=3.2
+bullmq>=2.11
+# Pipeline libraries (used from Milestone 3 onward; health endpoint reports whether they are installed)
+faster-whisper>=1.1
+scenedetect[opencv-headless]>=0.6.5
+# tests
+pytest>=8.3
+httpx>=0.28

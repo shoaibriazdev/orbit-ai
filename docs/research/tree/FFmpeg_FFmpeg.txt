@@ -1,0 +1,1 @@
+.forgejo .gitattributes .gitignore .mailmap CONTRIBUTING.md COPYING.GPLv2 COPYING.GPLv3 COPYING.LGPLv2.1 COPYING.LGPLv3 CREDITS Changelog FUNDING.json INSTALL.md LICENSE.md MAINTAINERS Makefile README.md RELEASE compat configure doc fairy ffbuild fftools libavcodec libavdevice libavfilter libavformat libavutil libswresample libswscale presets tests tools

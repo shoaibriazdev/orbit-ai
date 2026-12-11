@@ -1,0 +1,1 @@
+.gitattributes .github .gitignore 1_INSTALL.bat 2_MAKE_VIDEO.bat CHANGELOG.md CONTRIBUTING.md LICENSE README.md SKILL.md START_HERE.md docs examples fonts pyproject.toml references requirements.txt scripts templates tests

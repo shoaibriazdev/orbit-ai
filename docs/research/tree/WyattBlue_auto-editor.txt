@@ -1,0 +1,1 @@
+.github .gitignore CHANGELOG.md CODE_OF_CONDUCT.md LICENSE README.md ae.nimble config.nims docs example.mp4 patches resources scripts skills src
