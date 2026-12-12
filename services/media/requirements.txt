@@ -4,8 +4,9 @@ pydantic>=2.9
 psycopg[binary]>=3.2
 bullmq>=2.11
 # Pipeline libraries (used from Milestone 3 onward; health endpoint reports whether they are installed)
+numpy>=1.26
 faster-whisper>=1.1
-scenedetect[opencv-headless]>=0.6.5
+scenedetect-headless>=0.7,<0.8
 # tests
 pytest>=8.3
 httpx>=0.28

@@ -80,3 +80,13 @@ cd services\media; .\.venv\Scripts\python -m pip install pytest httpx; .\.venv\S
 4. `docker compose -f infra/docker-compose.yml --env-file .env run --rm migrate`
 5. Put TLS in front (Caddy or certbot for nginx). Never expose ports 4000, 5432, 6379 or 8000 publicly.
 6. Back up the `pgdata` and `storage` volumes and the `.env` file (backup automation is an M7 task).
+
+## YouTube read-only trial
+
+Enable YouTube Data API v3, configure a test audience and register a Web client with http://localhost:3000/api/oauth/youtube/callback. Save credentials in Integrations. Choose a company in Connected Accounts, authorize a channel and check the audit log for social.connected and later social.refreshed with the worker running. Disconnect wipes local tokens. Revoke access separately in Google account settings.
+
+## CPU preview from services/media on Windows
+
+    .\.venv\Scripts\python -m app.edit input.mp4 preview-01 --model tiny.en --scenes --clean
+
+Use trusted short clips and a new output directory. First use downloads model weights. Omit --model and --clean for silence cuts alone. Review intentional repetitions and center crops. edit.json uses source timings and words.srt uses edited timings. Audio is decoded in memory. Tested with FFmpeg 9 and desktop PySceneDetect. Fresh installs use the headless variant.

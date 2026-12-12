@@ -53,8 +53,9 @@ Status legend: **implemented+tested** · **implemented (untested)** · **blocked
 - [ ] **blocked until provided:** Google Cloud project with YouTube Data API v3, OAuth client (Web), test channel; redirect URI `http://localhost:3000/api/oauth/youtube/callback`
 
 ## M3 — Video pipeline v1
-- [ ] faster-whisper transcription (CPU int8 / CUDA) — library download is slow in the build VM; install on Windows
-- [ ] Silence + filler + repeated-take removal → EDL JSON; captions; 9:16 / 16:9 renders; thumbnails; timeline UI
+- [x] Windows CPU CLI tested with seven pytest cases and synthetic English speech using faster-whisper tiny.en, FFmpeg 9 and PySceneDetect 0.7.4. Inspected one caption frame.
+- [x] Silence cuts, optional English fillers and exact consecutive repeated sentences, timing JSON, scene boundaries, denoise, loudness normalization, retimed word captions, 9:16 and 16:9 center crop previews and thumbnail.
+- [ ] Pending queue and dashboard integration, timeline, animated styling, long-file and GPU validation, Linux headless tests and real footage review.
 - [ ] needs 2–3 real raw videos from Shoaib
 
 ## M4 — AI content v1 · M5 — Approval + publish · M6 — Inbox v1 · M7 — Hardening
