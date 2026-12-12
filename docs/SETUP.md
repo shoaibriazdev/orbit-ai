@@ -63,10 +63,13 @@ Open http://localhost:3000 → first-run setup creates the platform administrato
 ## 5. Tests
 
 ```powershell
+docker run --rm -d --name aisos-test -p 127.0.0.1:55439:5432 -e POSTGRES_PASSWORD=postgres postgres:17-alpine
+# Wait until docker exec aisos-test pg_isready succeeds. Tests change the cluster-wide app password.
 npm test            # needs PostgreSQL + Valkey running; creates and resets a database named aisos_test
 npm run typecheck
 npm run build:web
-cd services\media; python -m pytest -q
+docker stop aisos-test
+cd services\media; .\.venv\Scripts\python -m pip install pytest httpx; .\.venv\Scripts\python -m pytest -q
 ```
 
 ## 6. Production (Linux VPS) — draft, verified in M7
