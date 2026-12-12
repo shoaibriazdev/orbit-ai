@@ -1,6 +1,6 @@
 # Roadmap
 
-_Last updated: 2026-12-13 (M1 retested on Windows). Feature-level status is tracked in TASKS.md._
+_Last updated: 2026-12-13 (M1 retested on Windows with optional local 2FA enrollment). Feature-level status is tracked in TASKS.md._
 
 Each milestone ends only when its tests pass **and** the "evidence" item is shown with real accounts or real files. Mock responses are allowed in unit tests but never count as evidence.
 

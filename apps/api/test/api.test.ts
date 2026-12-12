@@ -59,10 +59,12 @@ describe('setup and authentication', () => {
   it('creates the platform admin and organization once', async () => {
     const r = await owner.post('/auth/setup', { name: 'Shoaib', email: 'owner@example.com', password: 'Str0ng-pass-123', orgName: 'Agency A' });
     expect(r.statusCode).toBe(200);
+    expect(r.json().requireAdmin2fa).toBe(false);
     orgA = r.json().orgId;
     const again = await new Client(app).post('/auth/setup', { name: 'B', email: 'b@example.com', password: 'Str0ng-pass-123', orgName: 'B' });
     expect(again.statusCode).toBe(409);
     const me = (await owner.get('/auth/me')).json();
+    expect(me.requireAdmin2fa).toBe(false);
     expect(me.user.isPlatformAdmin).toBe(true);
     expect(me.orgs[0]).toMatchObject({ id: orgA, role: 'owner' });
   });
@@ -394,6 +396,7 @@ describe('two-factor authentication', () => {
     try {
       const c = new Client(app);
       expect((await c.post('/auth/login', { email: 'editor@example.com', password: editorPassword })).statusCode).toBe(200);
+      expect((await c.get('/auth/me')).json().requireAdmin2fa).toBe(true);
       const blocked = await c.get(`/orgs/${orgA}/workspaces`); // editor was promoted to admin and has no 2FA
       expect(blocked.statusCode).toBe(403);
       expect(blocked.json().error.code).toBe('MFA_REQUIRED');

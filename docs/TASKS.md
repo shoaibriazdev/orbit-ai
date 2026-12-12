@@ -17,7 +17,7 @@ Status legend: **implemented+tested** · **implemented (untested)** · **blocked
 | Row-level security on every tenant table; app role has no DELETE and cannot edit audit log | implemented+tested | `api.test.ts › RLS holds at the database level` |
 | Cross-tenant isolation through the API | implemented+tested | `api.test.ts › a second organization is invisible` |
 | Auth: first-run setup, login, logout, sessions (hashed tokens, revocation), password change, password policy | implemented+tested | `api.test.ts › setup and authentication` |
-| TOTP 2FA + `REQUIRE_ADMIN_2FA` enforcement | implemented+tested | RFC 6238 vector + `two-factor authentication` tests |
+| TOTP 2FA + `REQUIRE_ADMIN_2FA` enforcement, optional local enrollment and policy-aware setup | implemented+tested | RFC 6238 vector + `two-factor authentication` tests |
 | CSRF header guard, rate limits, Helmet headers | implemented+tested (CSRF) / implemented (limits) | CSRF test |
 | Roles: owner, admin, manager, editor, reviewer, analyst; permission matrix | implemented+tested | core + API tests |
 | Organizations, members (one-time password for new users) | implemented+tested | |

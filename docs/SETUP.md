@@ -58,7 +58,7 @@ cd services\media; python -m app.worker                            # media queue
 
 The media processes read `DATABASE_URL`, `REDIS_URL` and `STORAGE_DIR` from the environment — set them in that terminal (same values as `.env`, with `STORAGE_DIR` as an absolute path).
 
-Open http://localhost:3000 → first-run setup creates the platform administrator → turn on 2FA in **Settings → Security** (required for owners/admins when `REQUIRE_ADMIN_2FA=true`).
+Open http://localhost:3000 to create the platform administrator. By default, owners and admins must enroll in **Settings → Security**. For password-only local development, set `REQUIRE_ADMIN_2FA=false` in the local `.env`, restart the API and reload the dashboard. First-time setup then opens Command Center. Existing authenticator enrollments still require a code at login. Keep the production setting enabled.
 
 ## 5. Tests
 

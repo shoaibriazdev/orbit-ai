@@ -23,8 +23,8 @@ export default function SetupPage() {
     setError(null);
     setBusy(true);
     try {
-      await api('/auth/setup', { body: form });
-      router.replace('/settings?tab=security');
+      const result = await api<{ requireAdmin2fa: boolean }>('/auth/setup', { body: form });
+      router.replace(result.requireAdmin2fa ? '/settings?tab=security' : '/command-center');
     } catch (err) {
       setError((err as Error).message);
     } finally {

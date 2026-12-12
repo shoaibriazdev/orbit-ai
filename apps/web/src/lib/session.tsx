@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { api, ApiError } from './api';
 
 export interface Me {
+  requireAdmin2fa: boolean;
   user: { id: string; email: string; name: string; isPlatformAdmin: boolean; totpEnabled: boolean };
   orgs: { id: string; name: string; role: string; autopilotStopped: boolean }[];
 }

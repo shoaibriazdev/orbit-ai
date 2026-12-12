@@ -13,6 +13,7 @@ import {
   verifyTotp,
 } from '@aisos/core';
 import { withGlobal, withTenant, writeAudit } from '@aisos/db';
+import { env } from '../env';
 import { createSession, requireUser, revokeSession, SESSION_COOKIE } from '../lib/auth';
 import { badRequest, HttpError } from '../lib/errors';
 
@@ -56,7 +57,7 @@ export async function authRoutes(app: FastifyInstance) {
       await writeAudit(db, { orgId, actorType: 'user', actorId: userId, action: 'org.created', targetType: 'org', targetId: orgId, data: { name: body.orgName }, ip: req.ip });
     });
     await createSession(reply, req, userId, false);
-    return { ok: true, orgId };
+    return { ok: true, orgId, requireAdmin2fa: env().requireAdmin2fa };
   });
 
   app.post('/auth/login', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req, reply) => {
@@ -94,6 +95,7 @@ export async function authRoutes(app: FastifyInstance) {
     const u = requireUser(req);
     const orgs = await withGlobal(async (db) => (await db.query('select * from user_orgs($1)', [u.id])).rows);
     return {
+      requireAdmin2fa: env().requireAdmin2fa,
       user: { id: u.id, email: u.email, name: u.name, isPlatformAdmin: u.isPlatformAdmin, totpEnabled: u.totpEnabled },
       orgs: orgs.map((o) => ({ id: o.org_id, name: o.org_name, role: o.role, autopilotStopped: o.autopilot_stopped })),
     };

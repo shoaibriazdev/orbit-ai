@@ -6,11 +6,11 @@ Base URL in the browser: `/api` (Next.js proxies to Fastify on port 4000). All s
 | Method | Path | Notes |
 |---|---|---|
 | GET | /auth/setup-status | `{ needsSetup }` |
-| POST | /auth/setup | First run only: `{ name, email, password, orgName }` → platform admin + org |
+| POST | /auth/setup | First run only: `{ name, email, password, orgName }` → platform admin + org, returns `requireAdmin2fa` for setup routing |
 | POST | /auth/login | `{ email, password }` → `{ mfaRequired }` |
 | POST | /auth/login/mfa | `{ code }` (after password step) |
 | POST | /auth/logout | |
-| GET | /auth/me | user + organizations |
+| GET | /auth/me | user + organizations + `requireAdmin2fa` enrollment policy |
 | POST | /auth/password | `{ currentPassword, newPassword }` — signs out other sessions |
 | GET | /auth/sessions · POST /auth/sessions/revoke-others | |
 | POST | /auth/2fa/setup · /auth/2fa/enable · /auth/2fa/disable | TOTP |
