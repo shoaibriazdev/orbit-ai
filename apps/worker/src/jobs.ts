@@ -1,4 +1,4 @@
-import { withGlobal, withTenant, writeAudit } from '@aisos/db';
+import { refreshYoutube, withGlobal, withTenant, writeAudit } from '@aisos/db';
 import { SOCIAL_PROVIDER_INFO, isSocialProvider } from '@aisos/core';
 
 /**
@@ -12,6 +12,14 @@ export async function tokenRefreshScan(): Promise<{ scanned: number; markedRecon
   let marked = 0;
   for (const d of due) {
     const provider = String(d.provider);
+    if (provider === 'youtube') {
+      try {
+        if (await withTenant(d.org_id, db => refreshYoutube(db, d.org_id, d.account_id))) marked++;
+      } catch {
+        console.warn('YouTube refresh deferred to next scan', d.account_id);
+      }
+      continue;
+    }
     const implemented = isSocialProvider(provider) && SOCIAL_PROVIDER_INFO[provider].implemented;
     if (implemented) continue; // provider-specific refresh handler (M2+)
     await withTenant(d.org_id, async (db) => {

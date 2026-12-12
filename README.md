@@ -3,7 +3,7 @@
 Proprietary, self-hosted, multi-company AI digital marketing operating system.
 © Shoaib Riaz. All rights reserved. Closed source — do not distribute.
 
-**Status:** Milestone 1 (foundation) complete and tested. Next: M2 — YouTube connection. See [docs/TASKS.md](docs/TASKS.md) for the status of every feature.
+**Status:** Milestone 1 (foundation) complete and tested. M2 read-only YouTube trial implemented. Live validation pending. See [docs/TASKS.md](docs/TASKS.md) for the status of every feature.
 
 ## Stack
 Next.js 15 dashboard · Fastify 5 API · Node BullMQ worker · Python FastAPI media service (FFmpeg) · PostgreSQL with row-level security · Redis/Valkey · Docker Compose for production.

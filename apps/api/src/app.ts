@@ -19,7 +19,7 @@ import { workspaceRoutes } from './routes/workspaces';
 export async function buildApp(opts: { logger?: boolean } = {}) {
   const e = env();
   const app = Fastify({
-    logger: opts.logger === false || e.logLevel === 'silent' ? false : { level: e.logLevel, redact: ['req.headers.cookie', 'req.headers.authorization'] },
+    logger: opts.logger === false || e.logLevel === 'silent' ? false : { level: e.logLevel, serializers: { req: (r) => ({ method: r.method, path: r.url.split("?")[0] }) }, redact: ['req.headers.cookie', 'req.headers.authorization'] },
     trustProxy: true,
     bodyLimit: 1_000_000,
   });

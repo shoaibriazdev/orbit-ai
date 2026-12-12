@@ -49,8 +49,10 @@ Base URL in the browser: `/api` (Next.js proxies to Fastify on port 4000). All s
 | Method | Path | Notes |
 |---|---|---|
 | GET | /orgs/:orgId/workspaces/:wsId/social | platform catalogue + accounts |
-| POST | /orgs/:orgId/workspaces/:wsId/social/:provider/connect | **501 until each platform is built** |
+| POST | /orgs/:orgId/workspaces/:wsId/social/:provider/connect | YouTube returns { url } for read-only Google consent or 409 without configuration. Other providers return 501 |
 | POST | /orgs/:orgId/workspaces/:wsId/social/accounts/:id/disconnect | wipes tokens |
+
+GET /oauth/youtube/callback consumes session-bound state once within ten minutes. Register the browser-facing URL including /api in Google Cloud. The connected account receives only readChannel. The worker scans every ten minutes and attempts refresh inside fifteen minutes of expiry. Permanent rejection requires new consent. A network failure retries on the next scan.
 
 ## AI
 | Method | Path | Permission |

@@ -46,10 +46,10 @@ Status legend: **implemented+tested** · **implemented (untested)** · **blocked
 - Permissions are per organization; per-company restrictions for a member → M5 (client portal).
 - AI cost is only as accurate as the per-provider prices entered in Settings.
 
-## M2 — YouTube connection — NEXT
-- [ ] Google OAuth (PKCE + state bound to session and company)
-- [ ] Token storage with org DEK, refresh handler, `needs_reconnect` flow
-- [ ] Channel info + capability detection, quota counter
+## M2 — YouTube connection — implemented in part, live test blocked
+- [x] Tested with simulated Google responses only — Google OAuth (PKCE + state bound to session and company)
+- [x] Tested with simulated Google responses only — Token storage with org DEK, refresh handler, `needs_reconnect` flow
+- [x] Tested with simulated Google responses only — Channel info + capability detection, UTC channel lookup attempt counter in Valkey (not Google project quota)
 - [ ] **blocked until provided:** Google Cloud project with YouTube Data API v3, OAuth client (Web), test channel; redirect URI `http://localhost:3000/api/oauth/youtube/callback`
 
 ## M3 — Video pipeline v1
@@ -64,4 +64,6 @@ See ROADMAP.md. Unchanged from the M0 plan.
 1. An AI API key (Claude or Gemini) — enter it in Settings → AI providers, then click **Test connection**.
 2. Google Cloud OAuth client for YouTube (M2).
 3. Sample raw videos + facts for one test company (M3–M4).
-4. Run `scripts\check-env.ps1` on Windows and share the output (Docker, WSL2, RAM, GPU could not be checked from the Linux VM).
+4. Windows inventory completed 2026-12-13. Node 24.14, npm 11.9, Git 2.54, py 3.12.10, FFmpeg 9.0.2, Docker Desktop on WSL2, i5-10210U, 15.85 GiB RAM, Intel UHD. Use py or the virtual environment because python resolves to a Store alias.
+
+Windows regression run passed 35 Node tests on dedicated Postgres 17 and Valkey 8 plus four original media tests. OAuth requires a real test before release. Disconnect clears local tokens only. Remote revocation and the consent denial UX review remain pending.

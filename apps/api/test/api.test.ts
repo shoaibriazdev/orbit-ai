@@ -1,6 +1,8 @@
 // Integration tests: real Fastify app, real PostgreSQL (RLS active), real Redis/Valkey.
 // The only stub is a local HTTP server standing in for an AI provider (marked below).
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createHash } from 'node:crypto';
+import { tokenRefreshScan } from '../../worker/src/jobs';
+import { vi, afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { FastifyInstance } from 'fastify';
@@ -287,7 +289,8 @@ describe('social accounts', () => {
     expect(r.providers).toHaveLength(9);
     expect(r.providers.every((p: any) => p.implemented === false && p.platformAppConfigured === false)).toBe(true);
     const c = await owner.post(`/orgs/${orgA}/workspaces/${wsA}/social/youtube/connect`);
-    expect(c.statusCode).toBe(501);
+    expect(c.statusCode).toBe(409);
+    expect((await owner.post(`/orgs/${orgA}/workspaces/${wsA}/social/facebook/connect`)).statusCode).toBe(501);
   });
 
   it('platform admin can store OAuth app credentials encrypted', async () => {
@@ -304,6 +307,35 @@ describe('social accounts', () => {
     } finally {
       await admin.end();
     }
+  });
+
+  it('YouTube simulation: binds PKCE, prevents replay, refreshes and handles revocation', async () => {
+    const path = `/orgs/${orgA}/workspaces/${wsA}/social`;
+    const start = await owner.post(path + '/youtube/connect');
+    expect(start.body).not.toContain('supersecret');
+    const params = new URL(start.json().url).searchParams;
+    expect(params.get('code_challenge_method')).toBe('S256');
+    const callback = '/oauth/youtube/callback?code=mock&state=' + params.get('state');
+    expect((await new Client(app).get(callback)).statusCode).toBe(401);
+    const mock = vi.spyOn(globalThis,'fetch')
+      .mockResolvedValueOnce(Response.json({access_token:'access-secret',refresh_token:'refresh-secret',scope:params.get('scope'),expires_in:60}))
+      .mockResolvedValueOnce(Response.json({items:[{id:'UCmock',snippet:{title:'Simulation'}}]}))
+      .mockResolvedValueOnce(Response.json({access_token:'new-secret',expires_in:60}))
+      .mockResolvedValueOnce(Response.json({error:'invalid_grant'},{status:400}))
+      .mockRejectedValue(new Error('Unexpected request'));
+    try {
+      expect((await owner.get(callback)).headers.location).toBe('/accounts?youtube=connected');
+      const verifier = (mock.mock.calls[0][1]!.body as URLSearchParams).get('code_verifier')!;
+      expect(createHash('sha256').update(verifier).digest('base64url')).toBe(params.get('code_challenge'));
+      expect((await owner.get(callback)).statusCode).toBe(400);
+      const listing = await owner.get(path);
+      expect(listing.body).not.toContain('-secret');
+      expect(listing.body).toContain('Simulation');
+      await tokenRefreshScan();
+      expect((mock.mock.calls[2][1]!.body as URLSearchParams).get('refresh_token')).toBe('refresh-secret');
+      await tokenRefreshScan();
+      expect((await owner.get(path)).body).toContain('needs_reconnect');
+    } finally { mock.mockRestore(); }
   });
 
   it('disconnect wipes stored tokens', async () => {

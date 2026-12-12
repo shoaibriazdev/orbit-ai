@@ -1,6 +1,6 @@
 # Roadmap
 
-_Last updated: 2026-12-11 (M1 complete). Feature-level status is tracked in TASKS.md._
+_Last updated: 2026-12-13 (M1 retested on Windows). Feature-level status is tracked in TASKS.md._
 
 Each milestone ends only when its tests pass **and** the "evidence" item is shown with real accounts or real files. Mock responses are allowed in unit tests but never count as evidence.
 
@@ -8,7 +8,7 @@ Each milestone ends only when its tests pass **and** the "evidence" item is show
 |---|---|---|---|---|---|
 | **M0** | ✅ done | Research & design | REPOSITORY-AUDIT, LICENSE-REPORT, ARCHITECTURE, ROADMAP, TASKS, SECURITY | Docs reviewed | D-1, D-4, D-6 decided ✔ |
 | **M1** | ✅ done 2026-12-11 | Foundation | Monorepo, auth + 2FA, orgs/companies, RBAC, RLS, brand profiles, knowledge base, media library, AI provider settings, audit log, kill switch, workers, dashboard (CI + Docker run move to M7) | 34 Node tests + 4 Python tests green on real PostgreSQL/Valkey; E2E upload → Python probe → DB | — |
-| **M2** | ⏳ next (blocked on Google OAuth client) | YouTube connection | OAuth (PKCE), encrypted tokens, refresh job, reconnect notice, capability matrix | A real channel connected; token refresh observed in logs | Google Cloud project with YouTube Data API v3 + OAuth client; a test channel |
+| **M2** | Read-only trial tested with simulations. Live acceptance blocked on Google OAuth client | YouTube connection | OAuth (PKCE), encrypted tokens, refresh job, reconnect notice, capability matrix | A real channel connected; token refresh observed in logs | Google Cloud project with YouTube Data API v3 + OAuth client; a test channel |
 | **M3** | pending | Video pipeline v1 | Upload → normalize → transcribe → silence/retake cut → captions → 9:16 + 16:9 render → thumbnails; EDL timeline view | A real raw video becomes an edited video; output reviewed by eye | 2–3 sample raw videos (talking head) |
 | **M4** | pending | AI content v1 | Brand KB, title/description/tags/caption generation, claim checker, duplicate check, cost meter | Generated metadata for the M3 video; a planted wrong price is blocked | Claude and/or Gemini API key; brand facts for one test company |
 | **M5** | pending | Approval + publish | Draft → review → approve → scheduled publish, idempotent, status tracking | Video live on YouTube (private until the Google project passes audit) with correct metadata | — |
