@@ -44,6 +44,7 @@ services:
       <<: *node-env
       DATABASE_ADMIN_URL: postgres://postgres:${POSTGRES_PASSWORD}@postgres:5432/postgres
       DATABASE_APP_PASSWORD: ${DATABASE_APP_PASSWORD}
+    volumes: [storage:/data/storage] # the company seed saves logos here
     depends_on: { postgres: { condition: service_healthy } }
 
   api:

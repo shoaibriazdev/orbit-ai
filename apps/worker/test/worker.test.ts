@@ -42,11 +42,14 @@ describe('worker', () => {
     await admin.query(`update platform_settings set value = '{"stopped":false}' where key = 'autopilot'`);
   });
 
-  it('marks expiring tokens of unimplemented platforms as needing reconnect', async () => {
+  it('keeps a login that cannot be renewed until it runs out, then asks for a new one', async () => {
+    const account = async () => (await admin.query('select status, token_enc from social_accounts where id = $1', [accountId])).rows[0];
+    await tokenRefreshScan(); // 10 minutes left
+    expect((await account()).status).toBe('connected');
+    await admin.query("update social_accounts set expires_at = now() - interval '1 minute' where id = $1", [accountId]);
     const r = await tokenRefreshScan();
     expect(r.markedReconnect).toBeGreaterThanOrEqual(1);
-    const row = (await admin.query('select status from social_accounts where id = $1', [accountId])).rows[0];
-    expect(row.status).toBe('needs_reconnect');
+    expect(await account()).toEqual({ status: 'needs_reconnect', token_enc: null });
     const audit = (await admin.query("select action from audit_log where org_id = $1 and action = 'social.needs_reconnect'", [orgId])).rows;
     expect(audit).toHaveLength(1);
   });

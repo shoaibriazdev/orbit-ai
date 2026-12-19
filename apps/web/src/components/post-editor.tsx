@@ -58,19 +58,23 @@ function Inner({ id, onClose, onChanged }: { id: string; onClose: () => void; on
   const [tab, setTab] = useState<'write' | 'review' | 'versions'>('write');
   const [busy, setBusy] = useState<string | null>(null);
   const [picker, setPicker] = useState(false);
-  const [at, setAt] = useState('');
+  const [typedAt, setAt] = useState<string | null>(null);
   const [thumbs, setThumbs] = useState<Record<string, string>>({});
   const [comment, setComment] = useState('');
   const [copy, setCopy] = useState(false);
   const post = d.data?.post;
   const company = companies.find((c) => c.id === post?.workspaceId);
   const tz = company?.timezone ?? 'UTC';
+  const at = typedAt ?? (post ? localTime(post.scheduledAt, tz) : '');
 
   useEffect(() => {
-    if (!post) return;
-    setDraft(pick(post)); setTags(post.hashtags.join(' ')); setAt(localTime(post.scheduledAt, tz));
-    setThumbs((t) => ({ ...t, ...Object.fromEntries(post.media.map((m) => [m.id, m.thumbUrl])) }));
-  }, [post, tz]);
+    if (post) setThumbs((t) => ({ ...t, ...Object.fromEntries(post.media.map((m) => [m.id, m.thumbUrl])) }));
+  }, [post]);
+  // Only a new version replaces what is typed: a plain refresh (a comment, a status change) must not wipe unsaved work.
+  useEffect(() => {
+    if (post) { setDraft(pick(post)); setTags(post.hashtags.join(' ')); }
+  }, [post?.version]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setAt(null); }, [post?.scheduledAt]);
 
   const now = useMemo(() => (draft ? { ...draft, hashtags: tags.split(/[\s,]+/).filter(Boolean).map((t) => (t.startsWith('#') ? t : `#${t}`)) } : null), [draft, tags]);
   const dirty = !!post && !!now && JSON.stringify(now) !== JSON.stringify(pick(post));

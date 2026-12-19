@@ -1,0 +1,52 @@
+# Install Orbit AI on a Windows PC
+
+## What you need
+Windows 10 or 11, about 5 GB of free space, and these free programs:
+
+| Program | Install command |
+|---|---|
+| Node.js 20 or newer | `winget install OpenJS.NodeJS.LTS` |
+| Docker Desktop | `winget install Docker.DockerDesktop` |
+| FFmpeg (carousel videos) | `winget install Gyan.FFmpeg` |
+| Python 3.12 (checks uploaded videos, optional) | `winget install Python.Python.3.12` |
+
+Restart the PC after the first Docker installation.
+
+## Install
+1. Double-click `setup.bat`. It makes a `.env` file with new secrets, installs packages, prepares the database and opens http://localhost:3000.
+2. Create your account in the browser.
+3. Double-click `add-companies.bat` to add Healthrix, Accredited Billing and Pulse Pakistan. Companies that are already there are not changed.
+4. Open **API Management** and add your AI keys. Never put keys in chat, in `.env` or in the code.
+
+Keep a private copy of `.env`. Without its `MASTER_KEY`, the saved AI keys cannot be read.
+
+## Every day
+
+| File | What it does |
+|---|---|
+| `start.bat` | Starts Orbit. It first backs up the database when the database needs a change |
+| `stop.bat` | Stops Orbit. The databases keep running |
+| `backup.bat` | Saves the database and files in `data\backups` and reads the backup back |
+| `update.bat` | Makes a backup, gets new code if there is an online copy, and starts again |
+
+Nothing in these files deletes your data.
+
+## Put a backup back
+This makes a new database next to the old one, so nothing is lost. Run the commands in PowerShell in the project folder and use your own file name.
+
+```powershell
+docker cp data\backups\aisos-DATE.dump aisos-pg:/tmp/restore.dump
+```
+```powershell
+docker exec aisos-pg psql -U postgres -c "create database aisos_restored owner aisos_owner"
+```
+```powershell
+docker exec aisos-pg pg_restore -U postgres -d aisos_restored /tmp/restore.dump
+```
+Then stop Orbit, change `/aisos` to `/aisos_restored` at the end of `DATABASE_URL` in `.env`, and start Orbit. Backups then follow the database named in `.env`.
+The files are in `files-DATE.tar`; unpack it into `data`.
+
+## If something does not work
+- The program logs are in `data\run`. Start with `api.err.log` and `web.err.log`.
+- "Port 3000 is used by another program": close the program named in the message.
+- Orbit does not start with Windows. Run `start.bat` after a restart.

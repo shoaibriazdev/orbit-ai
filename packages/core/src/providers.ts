@@ -1,8 +1,4 @@
-/**
- * Social platform catalog. `implemented` is only true when the integration has been built
- * AND verified with a real account. Everything else is shown in the UI as pending, with the
- * external approvals the platform requires.
- */
+/** Social platform catalogue. `implemented` becomes true only after the connection was tested with a real account. */
 
 export const SOCIAL_PROVIDERS = [
   'youtube',
@@ -102,6 +98,69 @@ export const SOCIAL_PROVIDER_INFO: Record<SocialProviderId, SocialProviderInfo> 
     implemented: false,
     oauthApp: 'Google Cloud Console → Business Profile APIs (access request)',
     requirements: ['Business Profile API access must be approved for the Google Cloud project'],
+  },
+};
+
+/** One-time setup of a platform's developer app, in the words its website uses. Google's app covers YouTube and Business Profile; Facebook's covers Instagram. */
+export interface SocialAppSetup { url: string; idLabel: string; secretLabel: string; steps: string[] }
+export const SOCIAL_APP_SETUP: Partial<Record<SocialProviderId, SocialAppSetup>> = {
+  youtube: {
+    url: 'https://console.cloud.google.com/apis/credentials', idLabel: 'Client ID', secretLabel: 'Client secret',
+    steps: [
+      'Create a project and turn on "YouTube Data API v3".',
+      'Fill in the consent screen. Add your own Google email as a test user.',
+      'Create credentials: OAuth client ID, type "Web application".',
+      'Paste the return address below under "Authorized redirect URIs".',
+    ],
+  },
+  facebook: {
+    url: 'https://developers.facebook.com/apps', idLabel: 'App ID', secretLabel: 'App secret',
+    steps: [
+      'Create an app and choose the option to manage everything on your Page.',
+      'Add the Instagram permission "instagram_basic" if you use Instagram.',
+      'Add the return address below to Facebook Login, under "Valid OAuth Redirect URIs". An address that starts with http://localhost works without this while the app is in development mode.',
+      'The ID and secret are under App settings, Basic.',
+    ],
+  },
+  linkedin: {
+    url: 'https://www.linkedin.com/developers/apps', idLabel: 'Client ID', secretLabel: 'Primary client secret',
+    steps: [
+      'Create an app and link it to your company Page.',
+      'Under Products, add "Sign In with LinkedIn using OpenID Connect".',
+      'Under Auth, add the return address below.',
+    ],
+  },
+  x: {
+    url: 'https://console.x.com', idLabel: 'OAuth 2.0 Client ID', secretLabel: 'OAuth 2.0 Client secret',
+    steps: [
+      'Create an app and open its user authentication settings.',
+      'Choose "Web App" and read access.',
+      'Paste the return address below as the callback address.',
+      'X charges for API use. Set a spending limit first.',
+    ],
+  },
+  tiktok: {
+    url: 'https://developers.tiktok.com/apps', idLabel: 'Client key', secretLabel: 'Client secret',
+    steps: [
+      'Create an app and add "Login Kit".',
+      'Choose "Web" if Orbit runs on a domain, or "Desktop" if it runs on this computer.',
+      'Add the return address below and the permission "user.info.basic".',
+    ],
+  },
+  threads: {
+    url: 'https://developers.facebook.com/apps', idLabel: 'Threads app ID', secretLabel: 'Threads app secret',
+    steps: [
+      'Create an app with the Threads use case.',
+      'Add the return address below as a redirect address.',
+      'Add your Threads account as a tester and accept the invitation in Threads.',
+    ],
+  },
+  pinterest: {
+    url: 'https://developers.pinterest.com/apps/', idLabel: 'App ID', secretLabel: 'App secret key',
+    steps: [
+      'Create an app with a Pinterest business account and wait for trial access.',
+      'Add the return address below as a redirect link.',
+    ],
   },
 };
 

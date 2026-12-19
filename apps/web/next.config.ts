@@ -5,6 +5,8 @@ const apiOrigin = process.env.API_ORIGIN ?? 'http://127.0.0.1:4000';
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  // The browser-test copy builds in its own folder, so it never disturbs the running dashboard.
+  distDir: process.env.NEXT_DIST_DIR || '.next',
   poweredByHeader: false,
   // Shared code is TypeScript source; only browser-safe entry points are imported.
   transpilePackages: ['@aisos/core', '@aisos/design'],

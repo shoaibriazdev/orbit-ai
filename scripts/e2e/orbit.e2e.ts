@@ -3,6 +3,7 @@ import { expect, test as base, type Page } from '@playwright/test';
 import { PDFDocument } from 'pdf-lib';
 import { unzipSync } from 'fflate';
 import sharp from 'sharp';
+import { STUB_APP } from './social-stub';
 import { E2E } from './fixture';
 
 const stamp = Date.now().toString(36);
@@ -40,6 +41,13 @@ test('a post goes from draft to approved to published, and an edit sends it back
   await page.getByRole('button', { name: 'Create post' }).click();
   const box = page.getByRole('dialog').filter({ hasText: title });
   await box.getByLabel('Caption', { exact: true }).fill('Check coverage before every visit. It takes two minutes.');
+  // A comment refreshes the post. Unsaved text must survive that.
+  await box.getByRole('tab', { name: /^Review/ }).click();
+  await box.getByRole('textbox', { name: 'Comment' }).fill('Please check the numbers.');
+  await box.getByRole('button', { name: /comment/i }).click();
+  await expect(box.getByRole('listitem').filter({ hasText: 'Please check the numbers.' })).toBeVisible();
+  await box.getByRole('tab', { name: 'Write' }).click();
+  await expect(box.getByRole('textbox', { name: /^Caption/ })).toHaveValue('Check coverage before every visit. It takes two minutes.');
   await box.getByRole('button', { name: 'Write a new hashtags with AI' }).click();
   await expect(box.getByRole('textbox', { name: 'Hashtags' })).not.toHaveValue('');
   await box.getByRole('button', { name: 'Send for approval' }).click();
@@ -227,6 +235,55 @@ test('pictures: upload, edit, remove the background and make one with AI', async
   await expect(page.getByText(/^Made by/)).toBeVisible({ timeout: 60_000 });
 });
 
+test('social accounts connect by logging in, not by typing an ID', async ({ app: page }) => {
+  test.setTimeout(240_000);
+  await choose(page, 'Healthrix');
+  const card = (name: string) => page.locator('main').getByRole('heading', { name, exact: true }).locator('xpath=../..');
+  const start = async (name: string) => {
+    await page.goto('/accounts');
+    await card(name).getByRole('button', { name: /^Connect/ }).click();
+    const setup = page.getByRole('dialog');
+    await expect(setup.or(page.getByRole('link', { name: 'Allow' }))).toBeVisible();
+    if (await setup.isVisible()) { // first time only: the developer app
+      await setup.getByRole('textbox').first().fill(STUB_APP.clientId);
+      await setup.locator('input[type=password]').fill(STUB_APP.clientSecret);
+      if (name === 'Facebook Pages') await page.screenshot({ path: `${shots}flow-social-setup.png` });
+      await setup.getByRole('button', { name: 'Save and connect' }).click();
+    }
+  };
+  // Saying no connects nothing.
+  await start('Facebook Pages');
+  await page.getByRole('link', { name: 'Cancel' }).click();
+  await expect(page.getByText('The login was cancelled. Nothing was connected.')).toBeVisible();
+  // Two Pages: choose the one of this company, with its Instagram.
+  await start('Facebook Pages');
+  await page.getByRole('link', { name: 'Allow' }).click();
+  const pick = page.getByRole('dialog');
+  await pick.getByText('Healthrix Page').click();
+  await pick.getByText('@healthrix.test').click();
+  await page.screenshot({ path: `${shots}flow-social-pick.png` });
+  await pick.getByRole('button', { name: 'Connect 2' }).click();
+  await expect(card('Facebook Pages').getByText('Healthrix Page')).toBeVisible();
+  await expect(card('Instagram Professional').getByText('@healthrix.test')).toBeVisible();
+  await expect(page.getByText('Pulse Page')).toHaveCount(0);
+  for (const [name, account] of [['LinkedIn', 'Test Person'], ['X', '@stand_in'], ['TikTok', 'Stand-in TikTok'], ['Pinterest', '@stand_in_pins'], ['Google Business Profile', 'Main office']]) {
+    await start(name);
+    await page.getByRole('link', { name: 'Allow' }).click();
+    await expect(card(name).getByText(account)).toBeVisible();
+  }
+  await expect(card('Threads').getByText(/https/)).toBeVisible();
+  await page.screenshot({ path: `${shots}flow-social-connected.png`, fullPage: true });
+  // Nothing secret reaches the browser, and the other company has none of these accounts.
+  const { o, id } = await company(page, 'Healthrix'), other = await company(page, 'Pulse');
+  const mine = JSON.stringify((await call(page, 'GET', `/orgs/${o}/workspaces/${id}/social`)).body);
+  expect(mine).not.toMatch(/token-|refresh-|long-|page-10|stand-in-app/);
+  const theirs = (await call(page, 'GET', `/orgs/${o}/workspaces/${other.id}/social`)).body.providers.flatMap((p: any) => p.accounts);
+  expect(theirs).toEqual([]);
+  await card('LinkedIn').getByRole('button', { name: /^Disconnect/ }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Disconnect' }).click();
+  await expect(card('LinkedIn').getByText('Test Person')).toHaveCount(0);
+});
+
 test('companies never see each other', async ({ app: page }) => {
   const a = await company(page, 'Healthrix'), b = await company(page, 'Pulse');
   const own = (await call(page, 'GET', `/orgs/${a.o}/workspaces/${a.id}/media`)).body.assets[0];
@@ -251,15 +308,17 @@ for (const [name, size, dark] of [['phone', { width: 390, height: 844 }, false],
     test.setTimeout(400_000);
     await page.setViewportSize(size);
     await page.addInitScript((d) => localStorage.setItem('theme', d ? 'dark' : 'light'), dark);
+    await choose(page, 'Accredited'); // the longest name is the hardest fit
     const bad: string[] = [];
     page.on('response', (r) => { if (r.status() >= 400) bad.push(`${r.status()} ${r.url()}`); });
     for (const p of ['overview', 'content', 'generate', 'carousels', 'images', 'calendar', 'queue', 'approvals', 'analytics', 'brand', 'media', 'api-management', 'team', 'companies', 'accounts', 'assistant', 'activity', 'settings']) {
       await page.goto(`/${p}`);
       await page.waitForLoadState('networkidle').catch(() => {});
-      await page.waitForTimeout(700);
+      await expect(page.locator('main .animate-pulse'), `${p} finishes loading`).toHaveCount(0, { timeout: 30_000 });
+      await page.waitForTimeout(400);
       await page.screenshot({ path: `${shots}${name}-${p}.png` });
-      const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-      expect.soft(over, `${p} scrolls sideways`).toBeLessThanOrEqual(0);
+      const wide = await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth ? [] : [...document.querySelectorAll('body *')].filter((e) => e.getBoundingClientRect().right > innerWidth + 1).slice(0, 5).map((e) => e.tagName + ' ' + (e.getAttribute('class') ?? '').slice(0, 80)));
+      expect.soft(wide, `${p} scrolls sideways`).toEqual([]);
     }
     expect(bad).toEqual([]);
   });

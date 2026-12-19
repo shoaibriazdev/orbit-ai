@@ -33,7 +33,7 @@ function Popover({ trigger, children, align = 'left', width = 'w-72' }: { trigge
     return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', esc); };
   }, [open]);
   return (
-    <div ref={ref} className="relative">
+    <div ref={ref} className="relative min-w-0">
       {trigger({ open, toggle: () => setOpen((o) => !o) })}
       {open && <div className={cn('absolute top-full z-50 mt-2 max-w-[calc(100vw-2rem)] animate-rise overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-pop dark:border-ink-700 dark:bg-ink-900', width, align === 'right' ? 'right-0' : 'left-0')}>{children(() => setOpen(false))}</div>}
     </div>
@@ -45,7 +45,7 @@ function CompanySwitcher() {
   return (
     <Popover
       trigger={({ open, toggle }) => (
-        <button type="button" aria-expanded={open} aria-label="Switch company" onClick={toggle} className="flex h-10 min-w-0 max-w-64 items-center gap-2.5 rounded-lg border border-zinc-200 bg-white pl-1.5 pr-2 text-left transition hover:border-zinc-300 focus-visible:outline-2 focus-visible:outline-brand-500 dark:border-ink-700 dark:bg-ink-900 dark:hover:border-ink-600">
+        <button type="button" aria-expanded={open} aria-label="Switch company" onClick={toggle} className="flex h-10 min-w-0 max-w-[min(16rem,100%)] items-center gap-2.5 rounded-lg border border-zinc-200 bg-white pl-1.5 pr-2 text-left transition hover:border-zinc-300 focus-visible:outline-2 focus-visible:outline-brand-500 dark:border-ink-700 dark:bg-ink-900 dark:hover:border-ink-600">
           <CompanyMark company={company} />
           <span className="min-w-0 truncate text-sm font-medium">{company?.name ?? 'No company yet'}</span>
           <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
@@ -219,7 +219,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <header className="sticky top-0 z-30 flex h-16 items-center gap-2 border-b border-zinc-200 bg-zinc-50/90 px-4 backdrop-blur lg:px-8 dark:border-ink-800 dark:bg-ink-950/85">
           <button type="button" className="-ml-2 rounded-lg p-2 lg:hidden" aria-label="Open menu" onClick={() => setOpen(true)}><Menu className="h-5 w-5" /></button>
           <CompanySwitcher />
-          <div className="ml-auto flex items-center gap-1.5">
+          <div className="ml-auto flex shrink-0 items-center gap-1.5">
             {org?.autopilotStopped && <Link href="/settings?tab=system" className="hidden items-center gap-1.5 rounded-lg bg-red-600 px-2.5 py-1.5 text-xs font-medium text-white sm:flex"><OctagonAlert className="h-3.5 w-3.5" /> Emergency stop is on</Link>}
             <button type="button" onClick={() => setPalette(true)} aria-label="Search" className="flex h-9 items-center gap-2 rounded-lg px-2.5 text-sm text-zinc-500 hover:bg-zinc-100 md:border md:border-zinc-200 md:bg-white md:pr-1.5 dark:text-zinc-400 dark:hover:bg-ink-800 md:dark:border-ink-700 md:dark:bg-ink-900">
               <Search className="h-4 w-4" /><span className="hidden w-28 text-left md:inline">Search</span><kbd className="hidden rounded bg-zinc-100 px-1.5 py-0.5 font-sans text-[11px] md:inline dark:bg-ink-800">Ctrl K</kbd>

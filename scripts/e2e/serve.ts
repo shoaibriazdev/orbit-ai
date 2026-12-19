@@ -14,6 +14,7 @@ import pg from 'pg';
 import { Redis } from 'ioredis';
 import { runMigrations } from '../../packages/db/src/migrations';
 import { startAiStub } from './ai-stub';
+import { startSocialStub } from './social-stub';
 import { E2E } from './fixture';
 
 const root = resolve(import.meta.dirname, '../..');
@@ -32,7 +33,7 @@ const env: NodeJS.ProcessEnv = {
   STORAGE_DIR: resolve(dir, 'storage'),
   API_HOST: '127.0.0.1', API_PORT: '4010', PUBLIC_BASE_URL: 'http://localhost:3010', API_ORIGIN: 'http://127.0.0.1:4010',
   COOKIE_SECURE: 'false', REQUIRE_ADMIN_2FA: 'false', AI_ALLOW_PRIVATE_ENDPOINTS: 'true', LOG_LEVEL: 'warn', MAX_UPLOAD_MB: '200', MEDIA_SERVICE_URL: 'http://127.0.0.1:65530',
-  NEXT_TELEMETRY_DISABLED: '1',
+  SOCIAL_TEST_ORIGIN: 'http://127.0.0.1:4098', NEXT_TELEMETRY_DISABLED: '1', NEXT_DIST_DIR: '.next-e2e',
 };
 
 const admin = new pg.Client({ connectionString: env.DATABASE_ADMIN_URL });
@@ -47,6 +48,7 @@ if (process.argv.includes('--fresh')) {
 await admin.end();
 await runMigrations({ adminUrl: env.DATABASE_ADMIN_URL!, appUrl: env.DATABASE_URL!, appPassword: env.DATABASE_APP_PASSWORD! });
 await startAiStub(E2E.stubPort);
+await startSocialStub(4098);
 
 const children: ChildProcess[] = [];
 const start = (name: string, args: string[], cwd: string) => {

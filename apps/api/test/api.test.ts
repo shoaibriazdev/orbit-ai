@@ -294,7 +294,8 @@ describe('social accounts', () => {
     expect(r.providers.every((p: any) => p.implemented === false && p.platformAppConfigured === false)).toBe(true);
     const c = await owner.post(`/orgs/${orgA}/workspaces/${wsA}/social/youtube/connect`);
     expect(c.statusCode).toBe(409);
-    expect((await owner.post(`/orgs/${orgA}/workspaces/${wsA}/social/facebook/connect`)).statusCode).toBe(501);
+    const f = await owner.post(`/orgs/${orgA}/workspaces/${wsA}/social/facebook/connect`);
+    expect([f.statusCode, f.json().code ?? f.json().error?.code]).toEqual([409, 'CONFIG']);
   });
 
   it('platform admin can store OAuth app credentials encrypted', async () => {
@@ -339,6 +340,45 @@ describe('social accounts', () => {
       expect((mock.mock.calls[2][1]!.body as URLSearchParams).get('refresh_token')).toBe('refresh-secret');
       await tokenRefreshScan();
       expect((await owner.get(path)).body).toContain('needs_reconnect');
+    } finally { mock.mockRestore(); }
+  });
+
+  it('X login: one-time request, encrypted access, renewal and revocation', async () => {
+    const path = `/orgs/${orgA}/workspaces/${wsA}/social`;
+    await owner.put('/platform/oauth-apps/x', { clientId: 'x-client', clientSecret: 'x-app-secret' });
+    const url = new URL((await owner.post(path + '/x/connect')).json().url);
+    expect(url.origin + url.pathname).toBe('https://x.com/i/oauth2/authorize');
+    expect(new URL(url.searchParams.get('redirect_uri')!).hostname).toBe('127.0.0.1');
+    const callback = '/oauth/x/callback?code=one&state=' + url.searchParams.get('state');
+    // Without an Orbit login the browser is sent on once, and after that it is refused.
+    const hop = await new Client(app).get(callback);
+    expect(hop.statusCode).toBe(302);
+    expect(hop.headers.location).toContain('hop=1');
+    expect((await new Client(app).get(callback + '&hop=1')).statusCode).toBe(401);
+    expect((await owner.get(callback.replace('/x/', '/pinterest/').replace(/state=.{4}/, 'state=AAAA'))).statusCode).toBe(400);
+    const mock = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(Response.json({ access_token: 'x-access-one', refresh_token: 'x-refresh-one', expires_in: 60 }))
+      .mockResolvedValueOnce(Response.json({ data: { id: '5', username: 'sample' } }))
+      .mockResolvedValueOnce(Response.json({}, { status: 503 }))
+      .mockResolvedValueOnce(Response.json({ access_token: 'x-access-two', refresh_token: 'x-refresh-two', expires_in: 60 }))
+      .mockResolvedValueOnce(Response.json({ error: 'invalid_grant' }, { status: 400 }))
+      .mockRejectedValue(new Error('Unexpected request'));
+    const status = async () => (await owner.get(path)).json().providers.find((p: any) => p.id === 'x').accounts[0].status;
+    try {
+      expect((await owner.get(callback)).headers.location).toContain('connect=done');
+      expect((await owner.get(callback)).statusCode).toBe(400);
+      const verifier = (mock.mock.calls[0][1]!.body as URLSearchParams).get('code_verifier')!;
+      expect(createHash('sha256').update(verifier).digest('base64url')).toBe(url.searchParams.get('code_challenge'));
+      expect((await owner.get(path)).body).not.toMatch(/x-access|x-refresh|x-app-secret/);
+      const admin = await adminDb();
+      try { expect(JSON.stringify((await admin.query("select * from social_accounts where provider = 'x'")).rows)).not.toMatch(/x-access|x-refresh/); } finally { await admin.end(); }
+      await tokenRefreshScan(); // the platform is down: keep the account
+      expect(await status()).toBe('connected');
+      await tokenRefreshScan();
+      expect((mock.mock.calls[3][1]!.body as URLSearchParams).get('refresh_token')).toBe('x-refresh-one');
+      await tokenRefreshScan(); // access was taken back
+      expect((mock.mock.calls[4][1]!.body as URLSearchParams).get('refresh_token')).toBe('x-refresh-two');
+      expect(await status()).toBe('needs_reconnect');
     } finally { mock.mockRestore(); }
   });
 

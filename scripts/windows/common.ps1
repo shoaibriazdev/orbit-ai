@@ -7,6 +7,12 @@ $pidFile = Join-Path $runDir 'running.json'
 $backups = Join-Path $root 'data\backups'
 Set-Location $root
 $env:NEXT_TELEMETRY_DISABLED = '1'
+# The database named in .env, so a restored copy under another name is backed up too.
+$dbName = 'aisos'
+if (Test-Path $envFile) {
+  $m = [regex]::Match((Get-Content $envFile -Raw), '(?m)^DATABASE_URL=\S+/([A-Za-z0-9_]+)\s*$')
+  if ($m.Success) { $dbName = $m.Groups[1].Value }
+}
 
 function Step($m) { Write-Host "`n$m" -ForegroundColor Cyan }
 function Warn($m) { Write-Host $m -ForegroundColor Yellow }
@@ -57,10 +63,10 @@ function Backup-Orbit {
   Step 'Making a backup'
   New-Item -ItemType Directory -Force -Path $backups | Out-Null
   $stamp = Get-Date -Format 'yyyy-MM-dd-HHmmss'
-  $exists = docker exec aisos-pg psql -U postgres -tAc "select 1 from pg_database where datname='aisos'"
+  $exists = docker exec aisos-pg psql -U postgres -tAc "select 1 from pg_database where datname='$dbName'"
   if ("$exists".Trim() -ne '1') { Write-Host 'No database yet, so there is nothing to back up.'; return }
-  $file = "aisos-$stamp.dump"
-  docker exec aisos-pg pg_dump -U postgres -Fc -d aisos -f "/tmp/$file"
+  $file = "$dbName-$stamp.dump"
+  docker exec aisos-pg pg_dump -U postgres -Fc -d $dbName -f "/tmp/$file"
   if ($LASTEXITCODE -ne 0) { Fail 'The database backup failed. Nothing was changed.' }
   $check = docker exec aisos-pg pg_restore -l "/tmp/$file"
   if ($LASTEXITCODE -ne 0 -or -not ($check -match 'TABLE DATA')) { Fail 'The backup could not be read back. Nothing was changed.' }
@@ -73,7 +79,7 @@ function Backup-Orbit {
 
 function Update-Database {
   # A backup is made only when there is something new to apply.
-  $applied = @(docker exec aisos-pg psql -U postgres -d aisos -tAc 'select name from schema_migrations' 2>$null | ForEach-Object { "$_".Trim() } | Where-Object { $_ })
+  $applied = @(docker exec aisos-pg psql -U postgres -d $dbName -tAc 'select name from schema_migrations' 2>$null | ForEach-Object { "$_".Trim() } | Where-Object { $_ })
   $new = @(Get-ChildItem (Join-Path $root 'packages\db\migrations\*.sql') | Where-Object { $applied -notcontains $_.Name -and $applied -notcontains $_.BaseName })
   if ($new.Count -and $applied.Count) { Backup-Orbit }
   Step 'Checking the database'
