@@ -8,6 +8,10 @@ import { csrfGuard, loadSession } from './lib/auth';
 import { errorHandler } from './lib/errors';
 import { closeQueues } from './lib/queues';
 import { aiRoutes } from './routes/ai';
+import { contentRoutes } from './routes/content';
+import { designRoutes } from './routes/designs';
+import { imageRoutes } from './routes/images';
+import { insightRoutes } from './routes/insights';
 import { authRoutes } from './routes/auth';
 import { mediaRoutes } from './routes/media';
 import { orgRoutes } from './routes/orgs';
@@ -40,6 +44,10 @@ export async function buildApp(opts: { logger?: boolean } = {}) {
   await app.register(mediaRoutes);
   await app.register(socialRoutes);
   await app.register(aiRoutes);
+  await app.register(contentRoutes);
+  await app.register(designRoutes);
+  await app.register(imageRoutes);
+  await app.register(insightRoutes);
   await app.register(platformRoutes);
   return app;
 }

@@ -5,6 +5,7 @@ import { env } from '../env';
 export const QUEUES = {
   media: 'media', // consumed by services/media (Python)
   maintenance: 'maintenance', // consumed by apps/worker (Node)
+  generation: 'generation', // AI campaigns, consumed by apps/worker (Node)
 } as const;
 
 export function redisConnection() {

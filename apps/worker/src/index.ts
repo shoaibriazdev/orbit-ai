@@ -1,7 +1,7 @@
 import { Queue, Worker } from 'bullmq';
 import { Redis } from 'ioredis';
 import { closePool } from '@aisos/db';
-import { tokenRefreshScan } from './jobs';
+import { campaignJob, duePostsScan, stuckCampaigns, tokenRefreshScan } from './jobs';
 
 const url = new URL(process.env.REDIS_URL ?? 'redis://127.0.0.1:6379');
 const connection = {
@@ -18,6 +18,12 @@ const log = (msg: string, extra: Record<string, unknown> = {}) =>
 
 const maintenance = new Queue('maintenance', { connection });
 await maintenance.upsertJobScheduler('token-refresh-scan', { every: 10 * 60_000 }, { name: 'token-refresh-scan' });
+await maintenance.upsertJobScheduler('due-posts', { every: 30_000 }, { name: 'due-posts' });
+await maintenance.upsertJobScheduler('recover-campaigns', { every: 5 * 60_000 }, { name: 'recover-campaigns' });
+
+const generation = new Queue('generation', { connection, defaultJobOptions: { attempts: 2, backoff: { type: 'exponential', delay: 5000 }, removeOnComplete: 500, removeOnFail: 1000 } });
+const again = (orgId: string, campaignId: string, delay: number, why: string) =>
+  generation.add('campaign', { orgId, campaignId }, { delay, jobId: `campaign-${campaignId}-${why}-${Date.now()}` });
 
 const worker = new Worker(
   'maintenance',
@@ -25,6 +31,14 @@ const worker = new Worker(
     switch (job.name) {
       case 'token-refresh-scan':
         return tokenRefreshScan();
+      case 'due-posts':
+        return duePostsScan();
+      case 'recover-campaigns': {
+        const busy = new Set((await generation.getJobs(['active', 'waiting', 'delayed'])).map((j) => j?.data?.campaignId));
+        const stuck = (await stuckCampaigns()).filter((c) => !busy.has(c.campaign_id));
+        for (const c of stuck) await again(c.org_id, c.campaign_id, 0, 'recover');
+        return { recovered: stuck.length };
+      }
       default:
         throw new Error(`Unknown maintenance job: ${job.name}`);
     }
@@ -32,19 +46,34 @@ const worker = new Worker(
   { connection, concurrency: 2 },
 );
 
-worker.on('completed', (job, result) => log('job completed', { queue: 'maintenance', job: job.name, result }));
+worker.on('completed', (job, result) => job.name !== 'due-posts' && log('job completed', { queue: 'maintenance', job: job.name, result }));
 worker.on('failed', (job, err) => log('job failed', { queue: 'maintenance', job: job?.name, error: err.message }));
+
+// One campaign at a time: free AI plans share one small limit per minute.
+const generator = new Worker(
+  'generation',
+  async (job) => {
+    const { orgId, campaignId } = job.data;
+    const r = await campaignJob(orgId, campaignId);
+    if (r.retryInMs) await again(orgId, campaignId, r.retryInMs, 'wait');
+    return r;
+  },
+  { connection, concurrency: 1 },
+);
+generator.on('completed', (job, result) => log('job completed', { queue: 'generation', job: job.name, result }));
+generator.on('failed', (job, err) => log('job failed', { queue: 'generation', job: job?.name, error: err.message }));
 
 // Heartbeat so the dashboard can show whether the worker is running.
 const redis = new Redis(connection);
 const beat = () => redis.set('aisos:worker:heartbeat', String(Date.now()), 'EX', 120).catch(() => undefined);
 await beat();
 const timer = setInterval(beat, 15_000);
-log('worker started', { queues: ['maintenance'] });
+log('worker started', { queues: ['maintenance', 'generation'] });
 
 const shutdown = async () => {
   clearInterval(timer);
-  await worker.close();
+  await Promise.all([worker.close(), generator.close()]);
+  await generation.close();
   await maintenance.close();
   redis.disconnect();
   await closePool();

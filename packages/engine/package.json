@@ -1,0 +1,16 @@
+{
+  "name": "@aisos/engine",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@aisos/ai": "*",
+    "@aisos/core": "*",
+    "@aisos/db": "*",
+    "@aisos/design": "*",
+    "zod": "^3.24.1"
+  }
+}

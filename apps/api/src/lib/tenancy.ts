@@ -1,6 +1,6 @@
 import type { FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { can, isRole, type Permission, type Role } from '@aisos/core';
+import { can, isRole, permissionsFor, type Permission, type Role } from '@aisos/core';
 import { withGlobal, withTenant, type Db } from '@aisos/db';
 import { env } from '../env';
 import { requireUser, type AuthUser } from './auth';
@@ -11,6 +11,12 @@ export interface OrgContext {
   orgId: string;
   role: Role;
   autopilotStopped: boolean;
+  /** Companies this member may see; null means all of them. */
+  workspaceIds: string[] | null;
+  freeMode: boolean;
+  publishingEnabled: boolean;
+  can: (p: Permission) => boolean;
+  permissions: Permission[];
 }
 
 const uuid = z.string().uuid();
@@ -34,8 +40,28 @@ export async function orgAccess(req: FastifyRequest, orgIdRaw: unknown, permissi
   if (env().requireAdmin2fa && (role === 'owner' || role === 'admin') && !user.totpEnabled) {
     throw new HttpError(403, 'MFA_REQUIRED', 'Owners and admins must enable two-factor authentication first');
   }
-  if (!can(role, permission)) throw forbidden();
-  return { user, orgId, role, autopilotStopped: row.autopilot_stopped };
+  const workspaceIds: string[] | null = role === 'owner' ? null : row.workspace_ids;
+  const scoped = workspaceIds !== null;
+  if (!can(role, permission, scoped)) throw forbidden();
+  const ctx: OrgContext = {
+    user, orgId, role, autopilotStopped: row.autopilot_stopped, workspaceIds, freeMode: row.free_mode, publishingEnabled: row.publishing_enabled,
+    can: (p) => can(role, p, scoped), permissions: permissionsFor(role, scoped),
+  };
+  const wsId = (req.params as any)?.wsId;
+  if (wsId !== undefined) assertCompany(ctx, wsId);
+  return ctx;
+}
+
+/** Members limited to some companies get "not found" for every other company. */
+export function assertCompany(ctx: Pick<OrgContext, 'workspaceIds'>, workspaceId: unknown): string {
+  const id = parseUuid(workspaceId, 'Company');
+  if (ctx.workspaceIds && !ctx.workspaceIds.includes(id)) throw notFound('Company');
+  return id;
+}
+
+/** The companies a list may show: one requested company, or all the member may see (null = all). */
+export function companyFilter(ctx: OrgContext, requested?: string | null): string[] | null {
+  return requested ? [assertCompany(ctx, requested)] : ctx.workspaceIds;
 }
 
 /** Load a workspace inside the tenant transaction; RLS guarantees it belongs to the org. */

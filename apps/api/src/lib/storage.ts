@@ -1,9 +1,10 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
 import { mkdir, rename, stat } from 'node:fs/promises';
 import { dirname, join, resolve, sep } from 'node:path';
 import { pipeline } from 'node:stream/promises';
-import { Transform, type Readable } from 'node:stream';
+import { Readable, Transform } from 'node:stream';
+import sharp from 'sharp';
 import { signValue, verifySignature } from '@aisos/core';
 import { env } from '../env';
 
@@ -51,6 +52,29 @@ export async function saveStream(key: string, source: Readable): Promise<{ size:
   await pipeline(source, meter, createWriteStream(tmp, { flags: 'wx' }));
   await rename(tmp, final);
   return { size, sha256: hash.digest('hex') };
+}
+
+export async function saveBuffer(key: string, data: Buffer) {
+  return saveStream(key, Readable.from([data]));
+}
+
+/** Small WebP previews are made once and kept next to the originals. */
+export async function thumbnail(key: string, assetId: string, width: number) {
+  const dir = join(root(), 'thumbs');
+  const file = join(dir, `${assetId}-${width}.webp`);
+  if (!(await stat(file).catch(() => null))) {
+    await mkdir(dir, { recursive: true });
+    const tmp = `${file}.${randomUUID()}.part`;
+    await sharp(safePath(key), { limitInputPixels: 80_000_000 }).rotate().resize({ width, withoutEnlargement: true }).webp({ quality: 80 }).toFile(tmp);
+    await rename(tmp, file);
+  }
+  return { stream: createReadStream(file), size: (await stat(file)).size };
+}
+
+/** Same link for up to an hour, so lists do not download pictures again on every refresh. */
+export function stableMediaPath(orgId: string, assetId: string, width?: number): string {
+  const exp = (Math.floor(Date.now() / 3_600_000) + 2) * 3600;
+  return `/media-files/${orgId}/${assetId}?exp=${exp}&sig=${signValue(`media:${orgId}:${assetId}:${exp}`)}${width ? `&w=${width}` : ''}`;
 }
 
 export async function openRead(key: string) {

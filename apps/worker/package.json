@@ -8,8 +8,11 @@
     "start": "node --env-file=../../.env --import tsx src/index.ts"
   },
   "dependencies": {
+    "@aisos/ai": "*",
     "@aisos/core": "*",
     "@aisos/db": "*",
+    "@aisos/design": "*",
+    "@aisos/engine": "*",
     "bullmq": "^5.34.0",
     "ioredis": "^5.4.2"
   }

@@ -22,9 +22,11 @@
     "test": "vitest run",
     "build:web": "npm -w @aisos/web run build",
     "secrets": "node scripts/gen-secrets.mjs",
-    "start:windows": "powershell -ExecutionPolicy Bypass -File scripts/start-windows.ps1"
+    "start:windows": "powershell -ExecutionPolicy Bypass -File scripts/start-windows.ps1",
+    "seed": "node --env-file=.env --import tsx scripts/seed/run.ts"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@types/node": "^22.10.0",
     "@types/pg": "^8.11.10",
     "tsx": "^4.19.2",

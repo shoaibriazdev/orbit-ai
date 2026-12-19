@@ -9,9 +9,15 @@
     "skipLibCheck": true,
     "resolveJsonModule": true,
     "isolatedModules": true,
-    "types": ["node"]
+    "types": [
+      "node"
+    ]
   },
   "include": [
+    "packages/design/src",
+    "packages/design/test",
+    "packages/engine/src",
+    "packages/engine/test",
     "packages/core/src",
     "packages/db/src",
     "packages/ai/src",
@@ -22,6 +28,7 @@
     "packages/core/test",
     "packages/ai/test",
     "scripts/test-env.ts",
-    "scripts/global-setup.ts"
+    "scripts/global-setup.ts",
+    "scripts/*.ts"
   ]
 }

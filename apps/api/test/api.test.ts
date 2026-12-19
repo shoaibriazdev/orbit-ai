@@ -196,6 +196,8 @@ describe('AI providers (stub endpoint)', () => {
   let providerId = '';
 
   it('stores the API key encrypted and never returns it', async () => {
+    // New organisations start in free mode; this provider has a price, so the owner turns free mode off.
+    expect((await owner.patch(`/orgs/${orgA}/ai/settings`, { freeMode: false })).statusCode).toBe(200);
     const r = await owner.post(`/orgs/${orgA}/ai/providers`, {
       kind: 'openai_compatible', label: 'Stub', baseUrl: stubUrl, apiKey: 'sk-test-SECRET123', defaultModel: 'stub-model',
       monthlyBudgetUsd: 0.01, priceInputPerM: 5, priceOutputPerM: 10,
