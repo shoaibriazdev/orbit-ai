@@ -1,46 +1,100 @@
-@import 'tailwindcss';
+@import 'tailwindcss' source(none);
+
+/* Scan explicitly: automatic source detection missed the app files on Windows. */
+@source '../';
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+/*
+ * Orbit design tokens.
+ * brand (electric blue) = what you can press and where you are. ai (violet) = made or done by AI. emerald = finished.
+ * ink = midnight navy surfaces for dark mode and the sidebar. zinc is retuned to a cool neutral so greys sit with navy.
+ */
 @theme {
-  --font-sans: 'Inter', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
-  --color-brand-50: #f2f1ff;
-  --color-brand-100: #e5e3ff;
-  --color-brand-200: #cdc9ff;
-  --color-brand-300: #aba2ff;
-  --color-brand-400: #8b78ff;
-  --color-brand-500: #6d4cff;
-  --color-brand-600: #5b2ff5;
-  --color-brand-700: #4c22d6;
-  --color-brand-800: #3f1ead;
-  --color-brand-900: #331c88;
-  --color-ink-950: #0b0b12;
-  --color-ink-900: #11111b;
-  --color-ink-850: #161623;
-  --color-ink-800: #1c1c2b;
-  --color-ink-700: #2a2a3d;
+  --font-sans: 'Instrument Sans Variable', 'Segoe UI', system-ui, sans-serif;
+  --font-urdu: 'Noto Nastaliq Urdu Variable', 'Noto Nastaliq Urdu', serif;
+
+  --color-brand-50: #eef3ff;
+  --color-brand-100: #dde7ff;
+  --color-brand-200: #c0d1ff;
+  --color-brand-300: #96b2ff;
+  --color-brand-400: #6489ff;
+  --color-brand-500: #3d66ff;
+  --color-brand-600: #2449ee;
+  --color-brand-700: #1d39c6;
+  --color-brand-800: #1c329e;
+  --color-brand-900: #1b2d78;
+
+  --color-ai-50: #f4f1ff;
+  --color-ai-100: #e9e3ff;
+  --color-ai-300: #bda8ff;
+  --color-ai-400: #9f80ff;
+  --color-ai-500: #8259fb;
+  --color-ai-600: #6d3cec;
+  --color-ai-700: #5a2cc9;
+
+  --color-ink-950: #080c17;
+  --color-ink-900: #0d1322;
+  --color-ink-850: #111930;
+  --color-ink-800: #17203a;
+  --color-ink-700: #243050;
+  --color-ink-600: #36456d;
+
+  --color-zinc-50: #f6f7fa;
+  --color-zinc-100: #eef0f5;
+  --color-zinc-200: #e0e4ec;
+  --color-zinc-300: #c9cfdc;
+  --color-zinc-400: #949db1;
+  --color-zinc-500: #667085;
+  --color-zinc-600: #4b5568;
+  --color-zinc-700: #353e50;
+  --color-zinc-800: #1f2737;
+  --color-zinc-900: #121826;
+
+  --shadow-pop: 0 1px 2px rgb(13 19 34 / 0.06), 0 12px 32px -8px rgb(13 19 34 / 0.22);
+  --animate-rise: rise 160ms ease-out;
+
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(6px); }
+  }
 }
 
 html {
   -webkit-font-smoothing: antialiased;
+  color-scheme: light;
 }
+html.dark { color-scheme: dark; }
 
 body {
   @apply bg-zinc-50 text-zinc-900 dark:bg-ink-950 dark:text-zinc-100;
 }
 
-.app-grid-bg {
-  background-image:
-    radial-gradient(60rem 30rem at 110% -10%, rgb(109 76 255 / 0.10), transparent 60%),
-    radial-gradient(40rem 24rem at -10% 110%, rgb(14 165 233 / 0.08), transparent 60%);
+button:not(:disabled), [role='button'], select, summary { cursor: pointer; }
+
+/* Urdu needs its own face and much more line height. */
+:lang(ur), .urdu {
+  font-family: var(--font-urdu);
+  line-height: 2.1;
 }
 
-.dark .app-grid-bg {
-  background-image:
-    radial-gradient(60rem 30rem at 110% -10%, rgb(109 76 255 / 0.18), transparent 60%),
-    radial-gradient(40rem 24rem at -10% 110%, rgb(14 165 233 / 0.10), transparent 60%);
+dialog::backdrop { background: rgb(8 12 23 / 0.5); backdrop-filter: blur(2px); }
+dialog[open] { animation: rise 160ms ease-out; }
+
+.scroll-thin { scrollbar-width: thin; scrollbar-color: rgb(148 157 177 / 0.5) transparent; }
+
+/* Two orbits, used only on the sign-in page. */
+.orbit-bg {
+  background:
+    radial-gradient(circle at 50% 120%, transparent 46%, rgb(61 102 255 / 0.28) 46.1%, transparent 46.4%),
+    radial-gradient(circle at 50% 120%, transparent 62%, rgb(130 89 251 / 0.22) 62.1%, transparent 62.3%),
+    var(--color-ink-950);
 }
 
-::selection {
-  background: rgb(109 76 255 / 0.25);
+::selection { background: rgb(61 102 255 / 0.25); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
 }
+
+/* Transparent pictures show on squares, so people see what is cut out. */
+.checker { background: repeating-conic-gradient(rgb(0 0 0 / 0.06) 0 25%, transparent 0 50%) 0 0 / 16px 16px; }

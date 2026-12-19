@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { CheckCircle2, CircleDashed, Info, KeyRound, Unplug } from 'lucide-react';
-import { Alert, Badge, Button, Card, Empty, PageHeader } from '@/components/ui';
+import { Alert, Badge, Button, Card, Empty, PageHeader, ask } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useApi, usePermissions } from '@/lib/hooks';
 import { useSession } from '@/lib/session';
@@ -35,7 +35,7 @@ export default function AccountsPage() {
   };
 
   const disconnect = async (accountId: string) => {
-    if (!confirm('Disconnect locally and erase stored tokens? You can also revoke access in your provider settings.')) return;
+    if ((await ask({ title: 'Disconnect this account?', confirm: 'Disconnect', danger: true, body: <p>The stored access is erased here. You can also remove access in the platform&apos;s own settings.</p> })) === null) return;
     await api(`/orgs/${orgId}/workspaces/${companyId}/social/accounts/${accountId}/disconnect`, { body: {} });
     await data.reload();
   };
@@ -46,7 +46,7 @@ export default function AccountsPage() {
     <div>
       <PageHeader title="Connected Accounts" description={`Social accounts for ${company?.name ?? 'this company'}. Each company connects its own accounts through each platform's official login.`} />
       <div className="mb-6">
-        <Alert tone="amber" title="YouTube · read-only trial">
+        <Alert tone="amber" title="YouTube: read-only trial">
           Live verification is pending. Connect a test channel to read its name and ID. Publishing and replies remain disabled.
           {me?.user.isPlatformAdmin && <> You can already store each platform&apos;s OAuth app credentials in <Link href="/integrations" className="font-medium underline">Integrations</Link>.</>}
         </Alert>
@@ -56,7 +56,7 @@ export default function AccountsPage() {
           <Card key={p.id} className="flex flex-col p-5">
             <div className="flex items-center justify-between">
               <p className="font-semibold">{p.name}</p>
-              {p.id === "youtube" ? <Badge>Trial</Badge> : p.implemented ? <Badge tone="green">Available</Badge> : <Badge>Pending · {p.milestone}</Badge>}
+              {p.id === "youtube" ? <Badge>Trial</Badge> : p.implemented ? <Badge tone="green">Available</Badge> : <Badge>Not ready yet</Badge>}
             </div>
             <div className="mt-3 flex items-center gap-2 text-xs">
               {p.platformAppConfigured ? (
@@ -75,7 +75,7 @@ export default function AccountsPage() {
                 <div key={a.id} className="flex items-center justify-between rounded-lg border border-zinc-200 px-3 py-2 text-sm dark:border-ink-700">
                   <div className="min-w-0">
                     <p className="truncate font-medium">{a.displayName ?? a.externalId}</p>
-                    <p className="text-xs text-zinc-500">{a.status.replace('_', ' ')}{a.statusMessage ? ` — ${a.statusMessage}` : ''}</p>
+                    <p className="text-xs text-zinc-500">{a.status.replace('_', ' ')}{a.statusMessage ? `: ${a.statusMessage}` : ''}</p>
                   </div>
                   {perms.has('social.manage') && a.status !== 'disconnected' && (
                     <Button size="sm" variant="ghost" aria-label="Disconnect account" onClick={() => disconnect(a.id).catch(e => setError(e.message))}><Unplug className="h-3.5 w-3.5" /></Button>

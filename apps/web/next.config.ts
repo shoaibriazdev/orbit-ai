@@ -1,10 +1,15 @@
 import type { NextConfig } from 'next';
+import { resolve } from 'node:path';
 
 const apiOrigin = process.env.API_ORIGIN ?? 'http://127.0.0.1:4000';
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // Shared code is TypeScript source; only browser-safe entry points are imported.
+  transpilePackages: ['@aisos/core', '@aisos/design'],
+  // Monorepo root (apps/web -> ../..). Stops Next.js from picking up unrelated lockfiles higher up.
+  outputFileTracingRoot: resolve(process.cwd(), '../..'),
   // The browser only talks to this origin; /api/* is proxied to the Fastify API so cookies stay first-party.
   async rewrites() {
     return [

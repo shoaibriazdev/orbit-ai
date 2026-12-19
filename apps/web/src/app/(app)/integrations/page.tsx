@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { CheckCircle2, KeyRound } from 'lucide-react';
-import { Alert, Badge, Button, Card, ErrorText, Field, Input, PageHeader } from '@/components/ui';
+import { Alert, Badge, Button, Card, ErrorText, Field, Input, PageHeader, ask } from '@/components/ui';
 import { api, timeAgo } from '@/lib/api';
 import { useApi } from '@/lib/hooks';
 import { useSession } from '@/lib/session';
@@ -23,7 +23,7 @@ function AppCard({ app, onSaved }: { app: App; onSaved: () => void }) {
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   };
   const clear = async () => {
-    if (!confirm(`Remove the stored ${app.name} credentials?`)) return;
+    if ((await ask({ title: `Remove the ${app.name} credentials?`, confirm: 'Remove', danger: true, body: <p>Connected accounts of this platform stop working until you add them again.</p> })) === null) return;
     await api(`/platform/oauth-apps/${app.provider}/clear`, { body: {} });
     onSaved();
   };
@@ -35,7 +35,7 @@ function AppCard({ app, onSaved }: { app: App; onSaved: () => void }) {
       </div>
       <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">Create the app in: {app.where}</p>
       <p className="mt-1 break-all text-xs text-zinc-500 dark:text-zinc-400">Redirect URI: <code className="rounded bg-zinc-100 px-1 dark:bg-ink-800">{app.redirectUri}</code></p>
-      {app.configured && <p className="mt-1 text-xs text-zinc-500">Client ID {app.clientIdMasked} · updated {timeAgo(app.updatedAt)}</p>}
+      {app.configured && <p className="mt-1 text-xs text-zinc-500">Client ID {app.clientIdMasked}, updated {timeAgo(app.updatedAt)}</p>}
       {open ? (
         <div className="mt-4 space-y-3">
           <Field label="Client ID"><Input value={clientId} onChange={(e) => setClientId(e.target.value)} autoComplete="off" /></Field>

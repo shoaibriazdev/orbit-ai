@@ -1,0 +1,6 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "orbit-test", "runtimeExecutable": "npx", "runtimeArgs": ["tsx", "scripts/e2e/serve.ts"], "port": 3010 }
+  ]
+}

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api';
 import { useSession } from './session';
 
@@ -9,27 +9,28 @@ export function useApi<T>(path: string | null) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const current = useRef(path);
+  current.current = path;
   const reload = useCallback(async () => {
     if (!path) return;
     setLoading(true);
     try {
-      setData(await api<T>(path));
-      setError(null);
+      const d = await api<T>(path);
+      if (current.current === path) { setData(d); setError(null); } // a late answer for an old company must never show
     } catch (err) {
-      setError((err as Error).message);
+      if (current.current === path) setError((err as Error).message);
     } finally {
-      setLoading(false);
+      if (current.current === path) setLoading(false);
     }
   }, [path]);
   useEffect(() => {
     setData(null);
+    setError(null);
     void reload();
   }, [reload]);
   return { data, error, loading, reload, setData };
 }
 
 export function usePermissions(): Set<string> {
-  const { orgId } = useSession();
-  const { data } = useApi<{ permissions: string[] }>(orgId ? `/orgs/${orgId}` : null);
-  return new Set(data?.permissions ?? []);
+  return useSession().permissions;
 }

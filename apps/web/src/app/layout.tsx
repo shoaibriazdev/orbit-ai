@@ -1,10 +1,11 @@
 import type { Metadata } from 'next';
 import { ThemeProvider } from 'next-themes';
+import '@fontsource-variable/instrument-sans';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'AI Social OS',
-  description: 'AI digital marketing operating system',
+  title: { default: 'Orbit AI', template: '%s | Orbit AI' },
+  description: 'Social media workspace for your companies',
   robots: { index: false, follow: false },
 };
 

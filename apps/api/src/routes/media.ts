@@ -146,6 +146,7 @@ export async function mediaRoutes(app: FastifyInstance) {
     const ctx = await orgAccess(req, (req.params as any).orgId, 'media.upload');
     const body = z
       .object({
+        filename: z.string().trim().min(1).max(200).optional(),
         license: z.string().max(300).nullish(),
         sourceUrl: z.string().url().max(500).nullish().or(z.literal('').transform(() => null)),
         tags: z.array(z.string().trim().min(1).max(40)).max(30).optional(),
@@ -156,8 +157,8 @@ export async function mediaRoutes(app: FastifyInstance) {
       const id = parseUuid((req.params as any).assetId, 'Media');
       const r = await db.query(
         `update media_assets set license = case when $3 then $4 else license end, source_url = case when $5 then $6 else source_url end,
-           tags = coalesce($7, tags) where id = $1 and workspace_id = $2 returning *`,
-        [id, ws.id, body.license !== undefined, body.license ?? null, body.sourceUrl !== undefined, body.sourceUrl ?? null, body.tags ?? null],
+           tags = coalesce($7, tags), filename = coalesce($8, filename) where id = $1 and workspace_id = $2 returning *`,
+        [id, ws.id, body.license !== undefined, body.license ?? null, body.sourceUrl !== undefined, body.sourceUrl ?? null, body.tags ?? null, body.filename ?? null],
       );
       if (!r.rows[0]) throw notFound('Media');
       return { asset: mapAsset(r.rows[0]) };

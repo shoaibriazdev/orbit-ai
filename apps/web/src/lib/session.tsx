@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
+import { isRole, ROLE_INFO, type Permission } from '@aisos/core/permissions';
 import { api, ApiError } from './api';
 
 export interface Me {
@@ -11,6 +12,9 @@ export interface Me {
 }
 
 export interface Company {
+  iconUrl: string | null;
+  primaryColor: string | null;
+  contentPolicy: 'general' | 'healthcare' | 'news';
   id: string;
   name: string;
   industry: string | null;
@@ -23,6 +27,10 @@ export interface Company {
 }
 
 interface SessionCtx {
+  company: Company | null;
+  can: (permission: Permission) => boolean;
+  permissions: Set<string>;
+  roleLabel: string;
   me: Me | null;
   orgId: string | null;
   org: Me['orgs'][number] | null;
@@ -37,14 +45,14 @@ interface SessionCtx {
 
 const Ctx = createContext<SessionCtx | null>(null);
 
-function stored(key: string): string | null {
+export function stored(key: string): string | null {
   try {
     return localStorage.getItem(key);
   } catch {
     return null;
   }
 }
-function store(key: string, value: string) {
+export function store(key: string, value: string) {
   try {
     localStorage.setItem(key, value);
   } catch {
@@ -59,6 +67,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [companies, setCompanies] = useState<Company[]>([]);
   const [companyId, setCompanyIdState] = useState<string | null>(null);
   const [mfaRequired, setMfaRequired] = useState(false);
+  const [access, setAccess] = useState<{ permissions: string[]; role: string }>({ permissions: [], role: '' });
 
   const reloadMe = useCallback(async () => {
     try {
@@ -97,6 +106,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     void reloadCompanies();
   }, [reloadCompanies]);
 
+  useEffect(() => {
+    if (orgId) api<{ permissions: string[]; role: string }>(`/orgs/${orgId}`).then(setAccess).catch(() => setAccess({ permissions: [], role: '' }));
+  }, [orgId, me]);
+  const permissions = useMemo(() => new Set(access.permissions), [access]);
+
   const value = useMemo<SessionCtx>(
     () => ({
       me,
@@ -108,6 +122,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       },
       companies,
       companyId,
+      company: companies.find((c) => c.id === companyId) ?? null,
+      permissions,
+      can: (p) => permissions.has(p),
+      roleLabel: isRole(access.role) ? ROLE_INFO[access.role].label : '',
       setCompanyId: (id) => {
         if (orgId) store(`aisos.company.${orgId}`, id);
         setCompanyIdState(id);
@@ -116,7 +134,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       reloadCompanies,
       mfaRequired,
     }),
-    [me, orgId, companies, companyId, reloadMe, reloadCompanies, mfaRequired],
+    [me, orgId, companies, companyId, reloadMe, reloadCompanies, mfaRequired, permissions, access.role],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

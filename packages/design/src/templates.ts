@@ -401,13 +401,47 @@ export const TEMPLATES: TemplateInfo[] = [
   t('news', 'bulletin', 'Bulletin', 'sheet', 'Round-ups'),
 ];
 
+/** A careful guess of how tall a text will be. Boxes still shrink text to fit, so a wrong guess never overflows. */
+const guess = (t: TextEl, size: number, head: string) => {
+  const per = Math.max(1, t.w / (size * (/Condensed|Oswald|Bebas/.test(t.font === '@head' ? head : t.font) ? 0.46 : t.weight >= 700 ? 0.57 : 0.52)));
+  let lines = 0;
+  for (const para of t.text.split('\n')) {
+    let n = 1, at = 0;
+    for (const word of para.split(/\s+/)) { if (at && at + 1 + word.length > per) { n++; at = word.length; } else at += (at ? 1 : 0) + word.length; }
+    lines += n;
+  }
+  return { h: lines * size * t.lh, fits: Math.max(...t.text.split(/\s+/).map((w) => w.length)) <= per };
+};
+const grow = (t: TextEl, max: number, share: number, head: string) => {
+  for (let k = max; k > 1; k -= 0.05) { const g = guess(t, t.size * k, head); if (g.fits && g.h <= t.h * share) { t.size *= k; return; } }
+};
+/** Short words get bigger letters, and the text below follows its heading instead of leaving a hole. */
+function settle(els: El[], x: Ctx): El[] {
+  const title = els.find((e): e is TextEl => e.t === 'text' && e.role === 'title');
+  if (!title) return els;
+  grow(title, cover(x) ? 1.55 : 1.35, cover(x) ? 0.95 : 0.85, x.th.head);
+  const bodies = els.filter((e): e is TextEl => e.t === 'text' && e.role === 'body');
+  const text = bodies[0];
+  if (bodies.length !== 1 || text.y < title.y + title.h * 0.9 || Math.abs(text.x - title.x) > 80 * x.s) return els;
+  grow(text, 1.22, 0.6, x.th.head);
+  const low = title.y + title.h * 0.95;
+  const between = els.filter((e) => e !== text && e !== title && e.y >= low && e.y <= text.y && e.h < 60 * x.s);
+  const room = title.h - guess(title, title.size, x.th.head).h * 1.14;
+  if (room < 30 * x.s) return els;
+  if (cover(x)) { title.valign = 'bottom'; return els; }
+  title.h -= room;
+  for (const e of [...between, text]) e.y -= room;
+  text.h += room;
+  return els;
+}
+
 export function buildSlide(tpl: TemplateInfo, th: Theme, c: SlideContent, i: number, n: number, W: number, H: number, kicker: string): Slide {
   const s = Math.min(W / 1080, H / 1080);
   const tall = H / W > 1.6;
   const m = 84 * s;
   const ctx: Ctx = { W, H, s, m, i, n, c, kicker, th, o: tpl.opts, top: tall ? H * 0.13 : m, bottom: tall ? H * 0.12 : 54 * s };
   const { bg, els } = F[tpl.family](ctx);
-  let out = els.filter((e) => e.t !== 'text' || e.text.trim());
+  let out = settle(els, ctx).filter((e) => e.t !== 'text' || e.text.trim());
   if (c.kind === 'cta' && tpl.family !== 'folder' && tpl.family !== 'picture' && c.stat) out = out.concat([]);
   if (th.rtl) {
     out = out.map((e) => {

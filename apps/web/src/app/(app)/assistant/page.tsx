@@ -27,7 +27,7 @@ export default function AssistantPage() {
     setTurns((t) => [...t, { prompt: p }]);
     try {
       const r = await api<any>(`/orgs/${orgId}/ai/complete`, { body: { prompt: p, workspaceId: companyId ?? undefined, useCompanyContext: !!companyId, purpose: 'assistant' } });
-      setTurns((t) => t.map((x, i) => (i === t.length - 1 ? { ...x, text: r.text, grounding: r.grounding, meta: `${r.provider} · ${r.model} · ${r.inputTokens + r.outputTokens} tokens · $${r.costUsd.toFixed(5)}` } : x)));
+      setTurns((t) => t.map((x, i) => (i === t.length - 1 ? { ...x, text: r.text, grounding: r.grounding, meta: `${r.provider}, ${r.model}, ${r.inputTokens + r.outputTokens} tokens${r.costUsd ? `, ${r.costUsd.toFixed(4)}` : ''}` } : x)));
     } catch (err) {
       setTurns((t) => t.map((x, i) => (i === t.length - 1 ? { ...x, error: (err as Error).message } : x)));
     } finally {
@@ -41,13 +41,12 @@ export default function AssistantPage() {
     <div className="mx-auto max-w-4xl">
       <PageHeader title="AI Assistant" description={company ? `Answers use ${company.name}'s brand profile and verified knowledge only.` : 'Select a company to use its brand context.'} />
       {noProvider && (
-        <div className="mb-4"><Alert tone="amber" title="No AI provider configured">Add Claude, Gemini, OpenAI, DeepSeek, Ollama or a compatible endpoint in <Link href="/settings?tab=ai" className="font-medium underline">Settings → AI providers</Link>.</Alert></div>
+        <div className="mb-4"><Alert tone="amber" title="No AI provider yet" action={<Link href="/api-management"><Button size="sm" variant="secondary">API Management</Button></Link>}>Add a provider such as Groq or Gemini to start.</Alert></div>
       )}
-      <div className="mb-4"><Alert>AI output is a draft. Automatic fact-checking against the knowledge base arrives in M4 — review prices and claims before using them.</Alert></div>
       <Card>
-        <CardHeader title="Conversation" description="Each message is sent on its own (no memory between messages yet)." />
+        <CardHeader title="Conversation" description="Each question stands alone. The assistant does not remember earlier ones." />
         <div className="space-y-4 p-5">
-          {turns.length === 0 && <Empty icon={<Bot className="h-8 w-8" />} title="Ask anything about this company">e.g. “Write 3 Instagram caption ideas for our screen repair service.”</Empty>}
+          {turns.length === 0 && <Empty icon={<Bot className="h-8 w-8" />} title="Ask about this company">For example: write three caption ideas about our main service. Check prices and claims before you use an answer.</Empty>}
           {turns.map((t, i) => (
             <div key={i} className="space-y-2">
               <div className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-sm bg-brand-600 px-4 py-2 text-sm text-white">{t.prompt}</div>
@@ -56,17 +55,17 @@ export default function AssistantPage() {
                   <p className="whitespace-pre-wrap">{t.text}</p>
                   <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-zinc-500">
                     <span>{t.meta}</span>
-                    {t.grounding && <Badge tone={t.grounding.facts > 0 ? 'green' : 'amber'}>{t.grounding.brand ? 'Brand profile' : 'No brand profile'} · {t.grounding.facts} verified facts</Badge>}
+                    {t.grounding && <Badge tone={t.grounding.facts > 0 ? 'green' : 'amber'}>{t.grounding.brand ? 'Brand profile' : 'No brand profile'}, {t.grounding.facts} verified facts</Badge>}
                   </div>
                 </div>
               )}
               {t.error && <Alert tone="red">{t.error}</Alert>}
-              {t.text === undefined && !t.error && <p className="text-xs text-zinc-500">Thinking…</p>}
+              {t.text === undefined && !t.error && <p className="text-xs text-zinc-500">Writing</p>}
             </div>
           ))}
         </div>
         <form onSubmit={send} className="flex items-end gap-3 border-t border-zinc-100 p-4 dark:border-ink-800">
-          <Textarea className="min-h-12" rows={2} placeholder="Type a message (English or Roman Urdu)…" value={prompt} onChange={(e) => setPrompt(e.target.value)}
+          <Textarea className="min-h-12" rows={2} placeholder="Type a message in English, Urdu or Roman Urdu" value={prompt} onChange={(e) => setPrompt(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); (e.currentTarget.form as HTMLFormElement).requestSubmit(); } }} />
           <Button type="submit" loading={busy} disabled={!prompt.trim()}><Send className="h-4 w-4" /></Button>
         </form>

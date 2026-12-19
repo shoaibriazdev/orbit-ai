@@ -29,10 +29,10 @@ export default function LoginPage() {
       if (step === 'password') {
         const r = await api<{ mfaRequired: boolean }>('/auth/login', { body: { email, password } });
         if (r.mfaRequired) setStep('mfa');
-        else router.replace('/command-center');
+        else router.replace('/overview');
       } else {
         await api('/auth/login/mfa', { body: { code } });
-        router.replace('/command-center');
+        router.replace('/overview');
       }
     } catch (err) {
       setError((err as Error).message);
@@ -42,7 +42,7 @@ export default function LoginPage() {
   };
 
   return (
-    <AuthCard title={step === 'password' ? 'Sign in' : 'Two-factor code'} subtitle={step === 'password' ? 'Welcome back.' : 'Enter the 6-digit code from your authenticator app.'}>
+    <AuthCard title={step === 'password' ? 'Sign in' : 'Two-factor code'} subtitle={step === 'password' ? 'Use your Orbit account.' : 'Enter the 6-digit code from your authenticator app.'}>
       <form onSubmit={submit} className="space-y-4">
         {step === 'password' ? (
           <>

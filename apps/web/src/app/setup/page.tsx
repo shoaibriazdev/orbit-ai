@@ -24,7 +24,7 @@ export default function SetupPage() {
     setBusy(true);
     try {
       const result = await api<{ requireAdmin2fa: boolean }>('/auth/setup', { body: form });
-      router.replace(result.requireAdmin2fa ? '/settings?tab=security' : '/command-center');
+      router.replace(result.requireAdmin2fa ? '/settings?tab=security' : '/overview');
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -34,7 +34,7 @@ export default function SetupPage() {
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [k]: e.target.value });
 
   return (
-    <AuthCard title="First-time setup" subtitle="Create the platform administrator and your first organization. This page works only once.">
+    <AuthCard title="Create your account" subtitle="Create the platform administrator and your first organization. This page works only once.">
       <form onSubmit={submit} className="space-y-4">
         <Field label="Your name">
           <Input required value={form.name} onChange={set('name')} />

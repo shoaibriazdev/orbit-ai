@@ -29,7 +29,7 @@ export default function ActivityPage() {
       {check && (
         <div className="mb-4">
           {check.ok ? (
-            <Alert tone="green" title={`Integrity verified — ${check.checked} entries, chain intact`} />
+            <Alert tone="green" title={`The log is complete: ${check.checked} entries checked, none changed`} />
           ) : (
             <Alert tone="red" title="Tampering detected"><span className="flex items-center gap-1"><ShieldX className="h-4 w-4" /> Entry #{check.brokenAtId}: {check.reason}</span></Alert>
           )}
@@ -46,7 +46,7 @@ export default function ActivityPage() {
                 <span className="font-medium">{e.action}</span>
                 <span className="text-zinc-500">{e.actor_name ?? ''}</span>
                 {Object.keys(e.data ?? {}).length > 0 && <code className="max-w-md truncate rounded bg-zinc-100 px-1.5 py-0.5 text-[11px] dark:bg-ink-800">{JSON.stringify(e.data)}</code>}
-                <span className="ml-auto text-xs text-zinc-500">#{e.id} · {timeAgo(e.created_at)}</span>
+                <span className="ml-auto text-xs text-zinc-500">#{e.id}, {timeAgo(e.created_at)}</span>
               </div>
             ))}
             {audit.data?.entries.length === 0 && <p className="px-5 py-6 text-sm text-zinc-500">No activity yet.</p>}

@@ -1,21 +1,17 @@
-import { Sparkles } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { OrbitMark } from './company-mark';
 
 export function AuthCard({ title, subtitle, children }: { title: string; subtitle: string; children: ReactNode }) {
   return (
-    <div className="app-grid-bg flex min-h-screen items-center justify-center px-4">
-      <div className="w-full max-w-md">
-        <div className="mb-6 flex items-center justify-center gap-2.5">
-          <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-brand-400 to-brand-700 shadow-lg shadow-brand-600/30">
-            <Sparkles className="h-5 w-5 text-white" />
-          </div>
-          <span className="text-lg font-semibold">AI Social OS</span>
-        </div>
-        <div className="rounded-2xl border border-zinc-200 bg-white/90 p-8 shadow-xl shadow-zinc-200/50 backdrop-blur dark:border-ink-700 dark:bg-ink-900/80 dark:shadow-none">
-          <h1 className="text-xl font-semibold">{title}</h1>
-          <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">{subtitle}</p>
-          <div className="mt-6">{children}</div>
-        </div>
+    <div className="orbit-bg flex min-h-screen flex-col items-center justify-center px-4 py-10">
+      <div className="mb-7 flex items-center gap-3">
+        <OrbitMark className="h-11 w-11" />
+        <span className="text-2xl font-semibold tracking-tight text-white">Orbit <span className="text-ai-300">AI</span></span>
+      </div>
+      <div className="w-full max-w-md rounded-xl bg-white p-8 shadow-pop dark:bg-ink-900 dark:ring-1 dark:ring-ink-700">
+        <h1 className="text-xl font-semibold">{title}</h1>
+        <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">{subtitle}</p>
+        <div className="mt-6">{children}</div>
       </div>
     </div>
   );
