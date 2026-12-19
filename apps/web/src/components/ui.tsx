@@ -113,7 +113,7 @@ export function Switch({ checked, onChange, label, hint, disabled }: { checked: 
 }
 
 export function Card({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn('rounded-xl border border-zinc-200 bg-white dark:border-ink-700/80 dark:bg-ink-900', className)}>{children}</div>;
+  return <div className={cn('min-w-0 rounded-xl border border-zinc-200 bg-white dark:border-ink-700/80 dark:bg-ink-900', className)}>{children}</div>;
 }
 
 export function CardHeader({ title, description, action }: { title: ReactNode; description?: ReactNode; action?: ReactNode }) {

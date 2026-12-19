@@ -37,7 +37,7 @@ function SecurityTab() {
   };
 
   return (
-    <div className="grid gap-6 lg:grid-cols-2">
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
       <Card>
         <CardHeader title="Two-factor authentication" description={me?.requireAdmin2fa ? "Required for owners and admins." : "Optional. Turn on to require a code when you sign in."} />
         <div className="space-y-4 p-5">

@@ -37,7 +37,7 @@ export default function AnalyticsPage() {
       {d && <div className="space-y-5">
         <Card className="grid grid-cols-2 divide-zinc-200 sm:grid-cols-3 lg:grid-cols-6 lg:divide-x dark:divide-ink-700">{facts.map(([l, v]) => <div key={l} className="px-5 py-4"><p className="text-[13px] text-zinc-600 dark:text-zinc-400">{l}</p><p className="mt-0.5 text-2xl font-semibold tabular-nums">{v}</p></div>)}</Card>
         <Card><CardHeader title="Posts per day" /><div className="px-5 pb-5"><DayBars rows={d.daily} series={[{ key: 'created', label: 'Created' }, { key: 'published', label: 'Published' }]} empty="No posts were created or published in this period." /></div></Card>
-        <div className="grid gap-5 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
           <Card><CardHeader title="AI tokens per day" description={`${num(d.ai.calls)} requests, ${num(d.ai.failures)} failed`} /><div className="px-5 pb-5"><DayBars rows={d.daily} series={[{ key: 'tokens', label: 'Tokens' }]} empty="AI was not used in this period." /></div></Card>
           <Card><CardHeader title="Posts by platform" description="Created in this period" /><div className="px-5 pb-5">{d.platforms.length ? <NamedBars rows={d.platforms.map((p) => ({ id: p.platform, label: platformName(p.platform), value: p.n }))} /> : <p className="text-sm text-zinc-500">No posts in this period.</p>}</div></Card>
           <Card><CardHeader title="Where posts stand now" /><div className="px-5 pb-5">{Object.keys(d.status).length ? <NamedBars rows={POST_STATUSES.filter((s) => d.status[s]).map((s) => ({ id: s, label: STATUS_LABEL[s], value: d.status[s] }))} /> : <p className="text-sm text-zinc-500">No posts yet.</p>}</div></Card>

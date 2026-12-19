@@ -45,7 +45,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
         { id: 'a3', section: 'Create', label: 'New carousel', icon: GalleryHorizontalEnd, run: go('/carousels?new=1'), keys: 'slides' },
       ] : []),
       { id: 'a4', section: 'Create', label: 'Open the calendar', icon: CalendarPlus, run: go('/calendar'), keys: 'schedule plan' },
-      { id: 'a5', section: 'Create', label: `Switch to ${resolvedTheme === 'dark' ? 'light' : 'dark'} mode`, icon: MoonStar, run: () => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark'), keys: 'theme' },
+      { id: 'a5', section: 'Create', label: "Switch between light and dark mode", icon: MoonStar, run: () => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark'), keys: 'theme' },
       ...companies.filter((c) => c.id !== companyId).map((c) => ({ id: `c${c.id}`, section: 'Switch company', label: c.name, mark: c, run: () => setCompanyId(c.id) })),
       ...MODULES.map((m) => ({ id: m.slug, section: 'Go to', label: m.name, sub: m.status === 'pending' ? 'Not built yet' : undefined, icon: m.icon, run: go(m.href) })),
     ];

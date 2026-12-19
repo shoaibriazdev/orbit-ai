@@ -87,7 +87,7 @@ export const PROVIDER_KIND_INFO: Record<ProviderKind, ProviderKindInfo> = {
     freeNote: 'Runs on your own computer. No cost and nothing leaves it.',
   }),
   openai_compatible: k('openai_compatible', 'Custom OpenAI-compatible endpoint', '', {
-    needsKey: false, modelHint: 'Base URL should end with /v1 (vLLM, LM Studio, llama.cpp and others)', freeNote: 'Choose Local if it runs on your own machine.',
+    needsKey: false, capabilities: ['text', 'image'], modelHint: 'Base URL should end with /v1 (vLLM, LM Studio, llama.cpp and others)', freeNote: 'Choose Local if it runs on your own machine.',
   }),
 };
 
@@ -486,6 +486,7 @@ export async function generateImage(cfg: ProviderConfig, req: ImageRequest, fetc
       const j = await call(fetchImpl, url, init, t);
       return fromB64(j.data?.[0]?.b64_json);
     }
+    case 'openai_compatible':
     case 'openai': {
       const [w, h] = nearest(req.width, req.height, [[1024, 1024], [1024, 1536], [1536, 1024]]);
       const { url, init } = post(`${base}/images/generations`, { model: req.model, prompt: req.prompt, size: `${w}x${h}`, n: 1, ...(req.transparent ? { background: 'transparent', output_format: 'png' } : {}) });

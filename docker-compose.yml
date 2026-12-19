@@ -1,0 +1,5 @@
+# The full stack for a server. Settings come from .env in this folder. Steps: VPS_DEPLOYMENT.md
+include:
+  - path: infra/docker-compose.yml
+    project_directory: infra
+    env_file: .env
