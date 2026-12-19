@@ -1,10 +1,10 @@
 # Next steps
 
-1. Run the phone test again, then a production build.
-2. Test backup.bat, then start.bat, on the real setup. Migration 002 has not run there. A checked backup is `data/backups/aisos-before-orbit-2026-12-19.dump`.
-3. Sign in, run add-companies.bat, and enter the AI keys in API Management.
-4. Test real providers with those keys.
-5. Write README, INSTALLATION, VPS_DEPLOYMENT, FEATURE_CHECKLIST, DEVELOPMENT_LOG and API_STATUS.
-6. Build the parts marked "Later", starting with news automation and official publishing.
+1. Sign in and enter the AI keys in API Management. Use new Groq keys, because old ones were exposed earlier.
+2. Set up the Facebook app once, then connect Facebook and Instagram for each company. See SOCIAL_CONNECT.md.
+3. Test real AI providers and one real social login.
+4. Finish the server check: build all images, start them and sign in.
+5. Build posting through the official APIs. It stays off until it is switched on.
+6. Build the parts marked "Later", starting with news automation.
 
 Browser tests: start Docker container `aisos-test` (command in `scripts/e2e/serve.ts`), run `npx tsx scripts/e2e/serve.ts --fresh`, then `npx tsx scripts/e2e/demo-data.ts`, then `npx playwright test`.
