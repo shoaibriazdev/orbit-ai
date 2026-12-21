@@ -1,4 +1,4 @@
-# Orbit AI: project status (2026-12-19)
+# Orbit AI: project status (2026-12-21)
 
 The first working release is installed on this PC, at http://localhost:3000. It has the three companies.
 
@@ -13,10 +13,12 @@ The first working release is installed on this PC, at http://localhost:3000. It 
 | Image Studio: editing, background removal | Working | Browser test. AI pictures with the stand-in only |
 | Media library, approvals, scheduling | Working | Browser tests |
 | Calendar drag and undo | Working | Browser test. Other views: screenshots only |
+| Claude connection (MCP server and plugin) | Working | API tests and a browser test that runs the plugin's own server. Claude can write drafts, never approve, schedule or publish |
+| Trends and news from public feeds | Working with a stand-in feed | API and browser tests. **No real Google Trends or news feed checked on this PC yet** |
 | Publishing queue | By hand only | Browser test. Orbit never posts by itself |
 | Analytics | Own posts and AI use only | No audience numbers yet |
 | Windows files: start, stop, update, backup | Working | Run on this PC. A backup was restored and checked |
-| Server setup with Docker | **Not finished** | See KNOWN_ISSUES.md |
-| Video, Reels, Voice, Automation, Inbox, Competitors, Trends, News, Hashtags, SEO, Agents, Reports | **Not built** | Marked "Later" in the menu |
+| Server setup with Docker | Images build, not started yet | See KNOWN_ISSUES.md |
+| Video, Reels, Voice, Automation, Inbox, Competitors, Hashtags, SEO, Agents, Reports | **Not built** | Marked "Later" in the menu |
 
-Tests: 70 of 70 unit and API tests and 11 of 11 browser tests passed.
+Tests: 73 of 73 unit and API tests passed. The new browser tests (Claude, news) passed; the full browser run was last done before them.

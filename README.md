@@ -44,3 +44,16 @@ infra/            Docker files for a server
 ```
 
 Developer checks: `npm run typecheck`, `npx vitest run`, and the browser tests described in [NEXT_STEPS.md](NEXT_STEPS.md).
+
+## Use Orbit from Claude
+
+Orbit comes with a Claude Code plugin. It lets Claude plan campaigns, write and edit drafts, make carousels and pictures, read trends and news, and upload videos you edited.
+
+1. In Orbit, open **Settings, Claude** and make a token. Paste the command Orbit shows into PowerShell, then restart Claude.
+2. In Claude Code, type:
+   ```
+   /plugin marketplace add shoaibriazdev/orbit-ai
+   /plugin install orbit@orbit-ai
+   ```
+
+Claude works as you, but it cannot approve, schedule, verify or publish posts, and it cannot change sign-in, keys, team members or social connections. Remove the token in Settings to take its access away.
