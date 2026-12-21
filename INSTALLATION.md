@@ -52,10 +52,10 @@ The files are in `files-DATE.tar`; unpack it into `data`.
 - Orbit does not start with Windows. Run `start.bat` after a restart.
 
 ## On another PC, such as the office
-The code is on GitHub: https://github.com/shoaibriaz1122/orbit-ai
+The code is on GitHub: https://github.com/shoaibriazdev/orbit-ai
 
 1. Install the programs above and Git (`winget install Git.Git`).
-2. Get the code: `git clone https://github.com/shoaibriaz1122/orbit-ai.git`
+2. Get the code: `git clone https://github.com/shoaibriazdev/orbit-ai.git`
 3. Open the folder in Claude Code and ask it to run `setup.bat`, or double-click it yourself.
 
 GitHub has the code only. The database, the uploaded files, `.env` and the saved keys stay on the PC where they were made, so the new PC starts empty: create an account, run `add-companies.bat` and add the keys again. Never put keys or `.env` on GitHub.
