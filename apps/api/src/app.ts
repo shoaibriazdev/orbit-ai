@@ -21,6 +21,7 @@ import { systemRoutes } from './routes/system';
 import { workspaceRoutes } from './routes/workspaces';
 import { feedRoutes } from './routes/feeds';
 import { claudeLocalRoutes } from './routes/claude-local';
+import { studioRoutes } from './routes/studio';
 
 export async function buildApp(opts: { logger?: boolean } = {}) {
   const e = env();
@@ -46,6 +47,7 @@ export async function buildApp(opts: { logger?: boolean } = {}) {
   await app.register(workspaceRoutes);
   await app.register(feedRoutes);
   await app.register(claudeLocalRoutes);
+  await app.register(studioRoutes);
   await app.register(mediaRoutes);
   await app.register(socialRoutes);
   await app.register(aiRoutes);

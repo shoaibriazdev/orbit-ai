@@ -394,10 +394,153 @@ server.registerTool('restore_item', {
   return out;
 }));
 
+// ---------- Video, Reels, Voice ----------
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Waits up to about 50 seconds for a studio job; longer jobs go on and can be checked with check_job. */
+async function waitJob(orgId: string, jobId: string, waitSeconds = 50) {
+  const until = Date.now() + waitSeconds * 1000;
+  for (;;) {
+    const { job } = await orbit.call<any>('GET', `/orgs/${orgId}/studio/jobs/${jobId}`);
+    if (job.status === 'done') return { done: true, jobId, ...slim(job.result) };
+    if (job.status === 'failed') throw new Error(job.error ?? 'The job failed');
+    if (Date.now() > until) return { done: false, jobId, progress: job.progress, stage: job.stage, note: 'Still working. Call check_job with this jobId in a little while.' };
+    await sleep(2500);
+  }
+}
+const fileOf = (a: any) => (a ? { mediaId: a.id, file: a.filename, kind: a.kind } : null);
+function slim(r: any) {
+  if (!r) return {};
+  return {
+    ...(r.video ? { video: fileOf(r.video) } : {}), ...(r.captions ? { captions: fileOf(r.captions) } : {}), ...(r.audio ? { audio: fileOf(r.audio) } : {}),
+    ...(r.clips ? { clips: r.clips.map((c: any) => ({ ...fileOf(c.video), start: c.start, end: c.end })) } : {}),
+    ...(r.seconds ? { seconds: r.seconds } : {}), ...(r.text ? { transcript: String(r.text).slice(0, 6000), segments: (r.segments ?? []).slice(0, 300) } : {}),
+    ...(r.transcript ? { transcript: String(r.transcript).slice(0, 3000) } : {}),
+  };
+}
+
+server.registerTool('edit_video', {
+  title: 'Edit a video', annotations: WRITE,
+  description: 'Edits a video from the media library and saves a NEW video (the original is never changed): trim (seconds), cut out pauses, captions from the speech (language code like en or ur), shape (9:16 reel, 1:1, 4:5, 16:9) with crop or blurred sides, speed, a title at the start, a logo picture, background music or a voiceover (audio files from the library), mute, fade. Runs on this computer.',
+  inputSchema: {
+    company: companyArg, mediaId: z.string().uuid().describe('The video to edit'),
+    trimStart: z.number().min(0).optional(), trimEnd: z.number().positive().optional(), cutPauses: z.boolean().default(false),
+    captions: z.boolean().default(false), captionLanguage: z.string().max(8).optional(), captionPlace: z.enum(['bottom', 'middle']).default('bottom'),
+    shape: z.enum(['original', '9:16', '1:1', '4:5', '16:9']).default('original'), fill: z.enum(['crop', 'blur']).default('crop'),
+    speed: z.number().min(0.5).max(2).default(1), title: z.string().max(120).optional(), logoMediaId: z.string().uuid().optional(),
+    musicMediaId: z.string().uuid().optional(), musicVolume: z.number().min(0).max(1).default(0.15), voiceoverMediaId: z.string().uuid().optional(),
+    muteOriginal: z.boolean().default(false), fade: z.boolean().default(true), name: z.string().max(120).optional(),
+  },
+}, run(async (a) => {
+  const co = await company(a.company);
+  const body = {
+    mediaId: a.mediaId, trim: a.trimStart !== undefined || a.trimEnd !== undefined ? { start: a.trimStart ?? 0, ...(a.trimEnd ? { end: a.trimEnd } : {}) } : undefined,
+    cutSilences: a.cutPauses, captions: a.captions ? { language: a.captionLanguage, position: a.captionPlace, size: a.shape === '9:16' ? 'large' : 'medium' } : false,
+    frame: a.shape, fit: a.fill, speed: a.speed, title: a.title ? { text: a.title, seconds: 3 } : undefined, logo: a.logoMediaId ? { mediaId: a.logoMediaId } : undefined,
+    music: a.musicMediaId ? { mediaId: a.musicMediaId, volume: a.musicVolume } : undefined, voiceover: a.voiceoverMediaId ? { mediaId: a.voiceoverMediaId } : undefined,
+    mute: a.muteOriginal, fade: a.fade, name: a.name,
+  };
+  const { jobId } = await orbit.call<any>('POST', `/orgs/${co.orgId}/workspaces/${co.id}/video/edit`, body);
+  return waitJob(co.orgId, jobId);
+}));
+
+server.registerTool('make_shorts', {
+  title: 'Make Reels and Shorts', annotations: WRITE,
+  description: 'Cuts a long video into short vertical clips with big captions. Give clip times yourself (use transcribe_video first to choose good moments), or let Orbit pick the liveliest whole sentences. Each clip is saved as a new video.',
+  inputSchema: {
+    company: companyArg, mediaId: z.string().uuid(), count: z.number().int().min(1).max(5).default(3), seconds: z.number().int().min(10).max(90).default(30),
+    clips: z.array(z.object({ start: z.number().min(0), end: z.number().positive(), title: z.string().max(120).optional() })).max(5).optional(),
+    captions: z.boolean().default(true), language: z.string().max(8).optional(), shape: z.enum(['9:16', '1:1', '4:5']).default('9:16'), fill: z.enum(['crop', 'blur']).default('blur'), logoMediaId: z.string().uuid().optional(),
+  },
+}, run(async (a) => {
+  const co = await company(a.company);
+  const { jobId } = await orbit.call<any>('POST', `/orgs/${co.orgId}/workspaces/${co.id}/video/shorts`, { mediaId: a.mediaId, count: a.count, seconds: a.seconds, clips: a.clips, captions: a.captions, language: a.language, frame: a.shape, fit: a.fill, logoId: a.logoMediaId });
+  return waitJob(co.orgId, jobId);
+}));
+
+server.registerTool('transcribe_video', {
+  title: 'Get what is said in a video', annotations: WRITE,
+  description: 'Listens to a video or audio file on this computer and returns the words with times (seconds), and saves a captions (.srt) file. Use it to find good moments for short clips or to write a post about the video.',
+  inputSchema: { company: companyArg, mediaId: z.string().uuid(), language: z.string().max(8).optional() },
+}, run(async ({ company: c, mediaId, language }) => {
+  const co = await company(c);
+  const { jobId } = await orbit.call<any>('POST', `/orgs/${co.orgId}/workspaces/${co.id}/video/transcribe`, { mediaId, language });
+  return waitJob(co.orgId, jobId);
+}));
+
+server.registerTool('make_voiceover', {
+  title: 'Make a voiceover', annotations: WRITE,
+  description: 'Reads a script aloud with a computer voice installed on this machine and saves an audio file, which edit_video can add to a video. Use list_voices to see the voices. Voices are never cloned.',
+  inputSchema: { company: companyArg, text: z.string().min(1).max(5000), voice: z.string().max(100).optional(), speed: z.number().int().min(-5).max(5).default(0), name: z.string().max(120).optional() },
+}, run(async ({ company: c, text, voice, speed, name }) => {
+  const co = await company(c);
+  const { jobId } = await orbit.call<any>('POST', `/orgs/${co.orgId}/workspaces/${co.id}/voice`, { text, voice: voice ?? '', speed, name });
+  return waitJob(co.orgId, jobId);
+}));
+
+server.registerTool('list_voices', {
+  title: 'List voices', annotations: READ, description: 'Computer voices installed on this machine, with their language, and whether video tools are ready.',
+  inputSchema: {},
+}, run(async () => orbit.call('GET', `/orgs/${await orgOf()}/studio/status`)));
+
+server.registerTool('check_job', {
+  title: 'Check a video or voice job', annotations: READ, description: 'Checks a job that edit_video, make_shorts, transcribe_video or make_voiceover started, and waits a little for it.',
+  inputSchema: { jobId: z.string().uuid(), company: companyArg.optional() },
+}, run(async ({ jobId, company: c }) => waitJob(await orgOf(c), jobId, 40)));
+
+// ---------- Automation rules ----------
+const TRIGGER_IN = z.object({
+  type: z.enum(['schedule', 'news', 'post_status']),
+  every: z.enum(['day', 'week']).optional(), at: z.string().regex(/^\d{2}:\d{2}$/).optional().describe('HH:MM, 24 hours'), weekday: z.number().int().min(0).max(6).optional().describe('0 Sunday … 6 Saturday'), timeZone: z.string().max(64).optional(),
+  source: z.enum(['news', 'trends', 'any']).optional(), keywords: z.array(z.string().min(2).max(60)).max(10).optional(),
+  status: z.enum(['generated', 'draft', 'pending_approval', 'approved', 'published', 'failed']).optional(),
+});
+const ACTION_IN = z.object({
+  type: z.enum(['draft_posts', 'send_for_approval', 'notify']),
+  brief: z.string().max(2000).optional(), platforms: z.array(platform).max(5).optional(), count: z.number().int().min(1).max(10).optional(), language: z.string().max(40).optional(), message: z.string().max(300).optional(),
+});
+const toTrigger = (t: z.infer<typeof TRIGGER_IN>) => t.type === 'schedule' ? { type: 'schedule', every: t.every ?? 'day', at: t.at ?? '09:00', weekday: t.weekday, tz: t.timeZone ?? 'Asia/Karachi' }
+  : t.type === 'news' ? { type: 'news', source: t.source ?? 'any', keywords: t.keywords ?? [] } : { type: 'post_status', status: t.status ?? 'generated' };
+const toAction = (a: z.infer<typeof ACTION_IN>) => a.type === 'draft_posts' ? { type: 'draft_posts', brief: a.brief ?? '', platforms: a.platforms ?? ['linkedin'], count: a.count ?? 1, language: a.language ?? 'English' }
+  : a.type === 'notify' ? { type: 'notify', message: a.message ?? '' } : { type: 'send_for_approval' };
+
+server.registerTool('list_automations', {
+  title: 'List automation rules', annotations: READ, description: "A company's automation rules, what each does, and when it last ran.",
+  inputSchema: { company: companyArg },
+}, run(async ({ company: c }) => {
+  const co = await company(c);
+  return (await orbit.call<any>('GET', `/orgs/${co.orgId}/workspaces/${co.id}/automations`)).automations.map((r: any) => ({ id: r.id, name: r.name, summary: r.summary, enabled: r.enabled, lastRunAt: r.lastRunAt, lastResult: r.lastResult, lastError: r.lastError, nextRunAt: r.nextRunAt }));
+}));
+
+server.registerTool('create_automation', {
+  title: 'Create an automation rule', annotations: WRITE,
+  description: 'Creates a rule: WHEN (schedule: every day or week at a time; news: a new news story or trend, optionally with keywords; post_status: a post reaches a status) THEN (draft_posts: AI writes drafts; send_for_approval: only for new drafts; notify: tell the team). Rules never approve, schedule or publish. Tell the person what the rule will do.',
+  inputSchema: { company: companyArg, name: z.string().min(1).max(120), when: TRIGGER_IN, then: ACTION_IN, enabled: z.boolean().default(true) },
+}, run(async ({ company: c, name, when, then, enabled }) => {
+  const co = await company(c);
+  const r = (await orbit.call<any>('POST', `/orgs/${co.orgId}/workspaces/${co.id}/automations`, { name, trigger: toTrigger(when), action: toAction(then), enabled })).automation;
+  return { id: r.id, summary: r.summary, enabled: r.enabled, nextRunAt: r.nextRunAt };
+}));
+
+server.registerTool('update_automation', {
+  title: 'Change, pause or archive a rule', annotations: WRITE, description: 'Turns a rule on or off, renames it, changes when or what, archives it (archived rules stop and can be restored), or runs it once now.',
+  inputSchema: { company: companyArg.optional(), ruleId: z.string().uuid(), enabled: z.boolean().optional(), name: z.string().max(120).optional(), when: TRIGGER_IN.optional(), then: ACTION_IN.optional(), archive: z.boolean().optional(), runNow: z.boolean().optional() },
+}, run(async ({ company: c, ruleId, enabled, name, when, then, archive, runNow }) => {
+  const orgId = await orgOf(c);
+  const body: Record<string, unknown> = {};
+  if (enabled !== undefined) body.enabled = enabled;
+  if (name) body.name = name;
+  if (when) body.trigger = toTrigger(when);
+  if (then) body.action = toAction(then);
+  if (archive !== undefined) body.archived = archive;
+  const r = Object.keys(body).length ? (await orbit.call<any>('PATCH', `/orgs/${orgId}/automations/${ruleId}`, body)).automation : null;
+  if (runNow) await orbit.call('POST', `/orgs/${orgId}/automations/${ruleId}/run`, {});
+  return { ...(r ? { summary: r.summary, enabled: r.enabled, archived: r.status === 'archived' } : {}), ...(runNow ? { runNow: 'It runs within a minute.' } : {}) };
+}));
+
 const PAGES = {
   overview: '/overview', content: '/content', calendar: '/calendar', approvals: '/approvals', queue: '/queue', generate: '/generate', carousels: '/carousels', images: '/images',
   media: '/media', trends: '/trends', news: '/trends?tab=news', analytics: '/analytics', brand: '/brand', companies: '/companies', accounts: '/accounts',
-  'api-management': '/api-management', team: '/team', activity: '/activity', settings: '/settings',
+  'api-management': '/api-management', team: '/team', activity: '/activity', settings: '/settings', video: '/video', reels: '/reels', voice: '/voice', automation: '/automation',
 } as const;
 
 server.registerTool('open_page', {

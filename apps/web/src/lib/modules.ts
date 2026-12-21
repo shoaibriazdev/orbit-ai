@@ -30,14 +30,14 @@ export const MODULES: ModuleDef[] = [
   { slug: 'generate', name: 'AI Post Generator', href: '/generate', icon: PenLine, group: 'Create', status: 'live', summary: 'One brief becomes a plan, posts, captions and a schedule.' },
   { slug: 'carousels', name: 'Carousel Studio', href: '/carousels', icon: GalleryHorizontalEnd, group: 'Create', status: 'live', summary: 'Branded slides with a full editor and exports.' },
   { slug: 'images', name: 'Image Studio', href: '/images', icon: ImagePlus, group: 'Create', status: 'live', summary: 'AI pictures, free stock and quick edits.' },
-  { slug: 'video-studio', name: 'Video Studio', href: '/m/video-studio', icon: Clapperboard, group: 'Create', status: 'pending', summary: 'Cut, caption and reframe videos.', note: 'Needs the video pipeline in the media service. Carousels can already be exported as MP4.' },
-  { slug: 'reels', name: 'Reels & Shorts', href: '/m/reels', icon: Smartphone, group: 'Create', status: 'pending', summary: 'Short vertical videos from long ones.', note: 'Comes with Video Studio, because it uses the same pipeline.' },
-  { slug: 'voice-studio', name: 'Voice Studio', href: '/m/voice-studio', icon: Mic, group: 'Create', status: 'pending', summary: 'Voiceovers in English and Urdu.', note: 'Needs a speech model. Voice cloning will only work with the owner\'s recorded consent.' },
+  { slug: 'video-studio', name: 'Video Studio', href: '/video', icon: Clapperboard, group: 'Create', status: 'live', summary: 'Cut, caption and reframe videos, add a logo, title, music and voiceover.' },
+  { slug: 'reels', name: 'Reels & Shorts', href: '/reels', icon: Smartphone, group: 'Create', status: 'live', summary: 'Short vertical clips from long videos, with big captions.' },
+  { slug: 'voice-studio', name: 'Voice Studio', href: '/voice', icon: Mic, group: 'Create', status: 'partial', summary: 'Voiceovers from a script with the computer voices on this machine.', note: 'Only the languages of the voices installed on this computer. Voice cloning is off; it would need the owner\'s recorded consent.' },
 
   { slug: 'calendar', name: 'Content Calendar', href: '/calendar', icon: CalendarDays, group: 'Plan', status: 'live', summary: 'Plan by month, week, day or board in both time zones.' },
   { slug: 'queue', name: 'Publishing Queue', href: '/queue', icon: Send, group: 'Plan', status: 'partial', summary: 'Scheduled posts and what to publish now.', note: 'Orbit reminds you and you publish by hand. Automatic publishing needs connected platform apps.' },
   { slug: 'approvals', name: 'Approval Center', href: '/approvals', icon: CheckCircle2, group: 'Plan', status: 'live', summary: 'Check claims and sources, then approve or ask for changes.' },
-  { slug: 'automation', name: 'Automation Builder', href: '/m/automation', icon: Workflow, group: 'Plan', status: 'pending', summary: 'When something happens, do something.', note: 'Needs publishing and comments first, so there is something to automate.' },
+  { slug: 'automation', name: 'Automation Builder', href: '/automation', icon: Workflow, group: 'Plan', status: 'live', summary: 'When something happens, Orbit writes drafts, asks for approval or notifies people.' },
   { slug: 'inbox', name: 'Comments & Inbox', href: '/m/inbox', icon: MessagesSquare, group: 'Plan', status: 'pending', summary: 'Comments and messages in one place.', note: 'Needs connected accounts with comment permission from each platform.' },
 
   { slug: 'analytics', name: 'Analytics', href: '/analytics', icon: BarChart3, group: 'Grow', status: 'partial', summary: 'What you produced and what AI used.', note: 'Followers, reach and engagement need connected accounts.' },

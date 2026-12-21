@@ -12,6 +12,10 @@ On another PC: see "On another PC" in [INSTALLATION.md](INSTALLATION.md).
 - AI campaigns and post writing, with approvals, a calendar and a publishing queue
 - Carousel Studio with PNG, JPG, ZIP, PDF, MP4 and project file exports
 - Image Studio and Media Library
+- Video Studio: cut, cut out pauses, captions from the speech, 9:16 / 1:1 / 4:5 / 16:9 shapes, title, logo, music, voiceover and fades. It runs on this PC with FFmpeg and Whisper, and the original file is never changed
+- Reels & Shorts: short vertical clips with big captions from a long video, at the moments Orbit finds or you choose
+- Voice Studio: voiceovers from a script with the computer voices on this PC (on this PC only English voices are installed; no voice cloning)
+- Automation Builder: rules like "every Monday at 9:00 write 3 LinkedIn drafts" or "when news about billing arrives, write a draft". Rules write drafts, ask for approval and notify people. They never approve, schedule or publish
 - AI providers with encrypted keys, spending limits and a free mode
 
 Orbit does not post to social accounts by itself yet. [FEATURE_CHECKLIST.md](FEATURE_CHECKLIST.md) lists every feature and its real state.
@@ -52,7 +56,7 @@ The owner sees an **AI Assistant** button at the top of Orbit (the Orbit AI Assi
 1. Install Claude Code on this PC and sign in once: open PowerShell and run `claude auth login`.
 2. Start Orbit with `start.bat` and press **AI Assistant**.
 
-It works only on the PC where Orbit runs, and only for the owner. The assistant can read the dashboard, notifications and campaigns, search Orbit, write and rewrite posts, copy and move posts, edit pictures, save company facts, add news sources, remove things to the archive (and bring them back) and open any page for you. Nothing is ever erased. It cannot approve, schedule or publish: when you ask, it shows you a button and you press it.
+It works only on the PC where Orbit runs, and only for the owner. The assistant can read the dashboard, notifications and campaigns, search Orbit, write and rewrite posts, copy and move posts, edit pictures, save company facts, add news sources, edit videos, make Reels and Shorts, make voiceovers, read what is said in a video, make and change automation rules, remove things to the archive (and bring them back) and open any page for you. Nothing is ever erased. It cannot approve, schedule or publish: when you ask, it shows you a button and you press it.
 
 ## Use Orbit from Claude
 

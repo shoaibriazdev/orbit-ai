@@ -54,3 +54,13 @@ def test_health_endpoint():
     assert body["ok"] is True
     assert body["device"] in ("cpu", "cuda")
     assert body["pipeline"]["probe"] == "implemented"
+
+
+def test_transcribe_refuses_files_outside_storage(tmp_path, monkeypatch):
+    monkeypatch.setenv("STORAGE_DIR", str(tmp_path / "storage"))
+    (tmp_path / "storage").mkdir()
+    outside = tmp_path / "secret.txt"
+    outside.write_text("not for you")
+    r = TestClient(app).post("/transcribe", json={"path": str(outside)})
+    assert r.status_code == 400
+    assert "storage folder" in r.json()["detail"]

@@ -582,3 +582,79 @@ describe('two-factor authentication', () => {
     }
   });
 });
+
+describe('Video Studio, Voice Studio and Automation Builder', () => {
+  const waitJob = async (id: string) => {
+    for (let i = 0; i < 240; i++) {
+      const j = (await owner.get(`/orgs/${orgA}/studio/jobs/${id}`)).json().job;
+      if (j.status === 'done' || j.status === 'failed') return j;
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    throw new Error('job did not finish');
+  };
+
+  it('works out the next run of a schedule in the company time zone', async () => {
+    const { nextRun } = await import('@aisos/engine');
+    const after = new Date('2026-12-21T05:00:00Z'); // Monday 10:00 in Pakistan
+    expect(nextRun({ type: 'schedule', every: 'day', at: '09:00', tz: 'Asia/Karachi' }, after).toISOString()).toBe('2026-12-22T04:00:00.000Z');
+    expect(nextRun({ type: 'schedule', every: 'day', at: '11:30', tz: 'Asia/Karachi' }, after).toISOString()).toBe('2026-12-21T06:30:00.000Z');
+    expect(nextRun({ type: 'schedule', every: 'week', at: '09:00', weekday: 1, tz: 'Asia/Karachi' }, after).toISOString()).toBe('2026-12-28T04:00:00.000Z');
+  });
+
+  it('refuses rules that cannot work, and runs a rule that sends new drafts for approval', async () => {
+    const base = `/orgs/${orgA}/workspaces/${wsA}/automations`;
+    const bad = await owner.post(base, { name: 'x', trigger: { type: 'schedule', every: 'day', at: '09:00' }, action: { type: 'send_for_approval' } });
+    expect(bad.statusCode).toBe(400);
+    expect((await owner.post(base, { name: 'x', trigger: { type: 'post_status', status: 'approved' }, action: { type: 'draft_posts', platforms: ['linkedin'] } })).statusCode).toBe(400);
+    const made = await owner.post(base, { name: 'New drafts to approval', trigger: { type: 'post_status', status: 'draft' }, action: { type: 'send_for_approval' } });
+    expect(made.statusCode, made.body).toBe(200);
+    const rule = made.json().automation;
+    expect(rule.summary).toBe('When a post becomes draft, send it for approval.');
+
+    await new Promise((r) => setTimeout(r, 20));
+    const post = (await owner.post(`/orgs/${orgA}/workspaces/${wsA}/posts`, { title: 'Rule test post', platform: 'linkedin', caption: 'Plain words.' })).json().post;
+    const { runAutomation } = await import('@aisos/engine');
+    const deps = { enqueueCampaign: async () => undefined, assertAllowed: async () => undefined };
+    expect(await runAutomation(orgA, rule.id, deps)).toBe('Sent 1 draft for approval.');
+    expect((await owner.get(`/orgs/${orgA}/posts/${post.id}`)).json().post.status).toBe('pending_approval');
+    expect(await runAutomation(orgA, rule.id, deps)).toBe('nothing new');
+
+    const off = await owner.req('PATCH', `/orgs/${orgA}/automations/${rule.id}`, { archived: true });
+    expect(off.json().automation.status).toBe('archived');
+    expect(await runAutomation(orgA, rule.id, deps)).toBe('not active');
+    expect((await owner.get(base)).json().automations.some((r: any) => r.id === rule.id)).toBe(false);
+  });
+
+  it('edits a video into a new file, and makes a voiceover with a computer voice', async () => {
+    const { execFileSync } = await import('node:child_process');
+    const { mkdtempSync, readFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const { tmpdir } = await import('node:os');
+    const dir = mkdtempSync(join(tmpdir(), 'orbit-test-'));
+    execFileSync('ffmpeg', ['-y', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=25:duration=4', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=4', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', join(dir, 'clip.mp4')]);
+    const mp = multipart({ license: 'Own footage' }, { name: 'clip.mp4', type: 'video/mp4', data: readFileSync(join(dir, 'clip.mp4')) });
+    const up = await owner.req('POST', `/orgs/${orgA}/workspaces/${wsA}/media`, mp.body, { 'content-type': mp.contentType });
+    expect(up.statusCode, up.body).toBe(200);
+    const src = up.json().asset;
+
+    expect((await owner.post(`/orgs/${orgA}/workspaces/${wsA}/video/edit`, { mediaId: '00000000-0000-4000-8000-000000000000' })).statusCode).toBe(404);
+    const started = await owner.post(`/orgs/${orgA}/workspaces/${wsA}/video/edit`, { mediaId: src.id, trim: { start: 0.5, end: 3 }, frame: '1:1', fit: 'blur', title: { text: 'Test title', seconds: 1 }, fade: true, speed: 1.25 });
+    expect(started.statusCode, started.body).toBe(200);
+    const job = await waitJob(started.json().jobId);
+    expect(job.status, job.error).toBe('done');
+    expect(job.result.video).toMatchObject({ kind: 'video', origin: 'edit', width: 1080, height: 1080 });
+    expect(job.result.seconds).toBeCloseTo(2, 0);
+    const list = (await owner.get(`/orgs/${orgA}/workspaces/${wsA}/media?kind=video`)).json().assets.map((a: any) => a.id);
+    expect(list).toEqual(expect.arrayContaining([src.id, job.result.video.id])); // the original is kept
+
+    const voices = (await owner.get(`/orgs/${orgA}/voice/voices`)).json();
+    expect(voices.cloning).toBe(false);
+    if (voices.voices.length) {
+      const v = await owner.post(`/orgs/${orgA}/workspaces/${wsA}/voice`, { text: 'Hello from Orbit.', voice: voices.voices[0].id });
+      const vj = await waitJob(v.json().jobId);
+      expect(vj.status, vj.error).toBe('done');
+      expect(vj.result.audio).toMatchObject({ kind: 'audio', mime: 'audio/mp4' });
+      expect((await owner.post(`/orgs/${orgA}/workspaces/${wsA}/voice`, { text: 'x', voice: 'No Such Voice' })).statusCode).toBe(400);
+    }
+  }, 120_000);
+});

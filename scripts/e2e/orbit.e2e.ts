@@ -427,3 +427,62 @@ for (const [name, size, dark] of [['phone', { width: 390, height: 844 }, false],
     expect(bad).toEqual([]);
   });
 }
+
+test('Video Studio makes a reel, Automation Builder saves a rule, and Claude can do both', async ({ app: page }) => {
+  test.setTimeout(300_000);
+  const { execFileSync } = await import('node:child_process');
+  const clip = `data/e2e/clip-${stamp}.mp4`;
+  execFileSync('ffmpeg', ['-y', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=25:duration=4', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=4', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', clip]);
+  const { o, id } = await company(page, 'Healthrix');
+  const up = await page.request.post(`/api/orgs/${o}/workspaces/${id}/media`, { headers: { 'x-aisos-csrf': '1' }, multipart: { license: 'Made for the test', file: { name: `clip-${stamp}.mp4`, mimeType: 'video/mp4', buffer: readFileSync(clip) } } });
+  expect(up.ok(), await up.text()).toBeTruthy();
+
+  await choose(page, 'Healthrix');
+  await page.goto('/video');
+  await expect(page.getByRole('heading', { name: 'Video Studio' })).toBeVisible();
+  await page.getByRole('button', { name: 'Choose a video' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: new RegExp(`clip-${stamp}`) }).click();
+  await page.getByRole('button', { name: '9:16 Reel' }).click();
+  await page.getByRole('button', { name: 'Whole video, blurred sides' }).click();
+  await page.getByLabel('Title at the start (optional)').fill('Three billing tips');
+  await page.getByRole('button', { name: 'Make the video' }).click();
+  await expect(page.getByText('Done', { exact: true })).toBeVisible({ timeout: 120_000 });
+  const made = page.locator('video').last();
+  await expect(made).toHaveAttribute('src', /\/media-files\//);
+  expect(await made.evaluate((v: HTMLVideoElement) => new Promise((r) => { if (v.readyState >= 1) r([v.videoWidth, v.videoHeight]); else v.onloadedmetadata = () => r([v.videoWidth, v.videoHeight]); }))).toEqual([1080, 1920]);
+  await page.screenshot({ path: `${shots}flow-video-studio.png` });
+
+  await page.goto('/voice');
+  await expect(page.getByText('Voice cloning is off')).toBeVisible();
+
+  await page.goto('/automation');
+  await page.getByRole('button', { name: 'New rule' }).first().click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Name').fill(`Monday tips ${stamp}`);
+  await dialog.getByLabel('What the posts are about').fill('One practical billing tip for clinic owners');
+  await dialog.getByRole('button', { name: 'Save rule' }).click();
+  await expect(page.getByText(`Monday tips ${stamp}`)).toBeVisible();
+  await expect(page.getByText(`Monday tips ${stamp}`).locator('xpath=ancestor::div[contains(@class,"rounded-xl")][1]')).toContainText(/Every Monday at 09:00/);
+  await page.screenshot({ path: `${shots}flow-automation.png` });
+
+  // The Orbit AI Assistant uses the same tools through the plugin.
+  const token = (await call(page, 'POST', '/auth/tokens', { name: `Studio ${stamp}`, days: 1 })).body.token as string;
+  const mcp = new McpClient({ name: 'e2e', version: '1' });
+  await mcp.connect(new StdioClientTransport({ command: process.execPath, args: ['claude-plugin/orbit/server/orbit-mcp.mjs'], env: { ...process.env, ORBIT_URL: E2E.baseUrl, ORBIT_TOKEN: token } as Record<string, string> }));
+  const tool = async (name: string, args: Record<string, unknown> = {}) => {
+    const r: any = await mcp.callTool({ name, arguments: args }, undefined, { timeout: 120_000 });
+    const text = r.content?.[0]?.text ?? '';
+    return { error: !!r.isError, text, data: (() => { try { return JSON.parse(text); } catch { return null; } })() };
+  };
+  try {
+    const media = await tool('list_media', { company: 'Healthrix', kind: 'video', search: `clip-${stamp}` });
+    const src = (media.data.assets ?? media.data).find((a: any) => String(a.filename ?? a.file).includes(`clip-${stamp}`));
+    const edited = await tool('edit_video', { company: 'Healthrix', mediaId: src.id ?? src.mediaId, shape: '1:1', fill: 'crop', trimEnd: 2 });
+    expect(edited.error, edited.text).toBe(false);
+    expect(edited.data).toMatchObject({ done: true, video: { kind: 'video' } });
+    const rule = await tool('create_automation', { company: 'Healthrix', name: `Claude rule ${stamp}`, when: { type: 'post_status', status: 'draft' }, then: { type: 'notify', message: 'A new draft is waiting' } });
+    expect(rule.error, rule.text).toBe(false);
+    expect(rule.data.summary).toMatch(/notify/i);
+    expect((await tool('update_automation', { ruleId: rule.data.id, archive: true })).data.archived).toBe(true);
+  } finally { await mcp.close(); }
+});

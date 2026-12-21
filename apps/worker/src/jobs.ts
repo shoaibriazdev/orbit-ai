@@ -1,6 +1,6 @@
 import { refreshFeed, refreshSocial, refreshYoutube, withGlobal, withTenant, writeAudit } from '@aisos/db';
 import { platform } from '@aisos/core';
-import { notify, runCampaign } from '@aisos/engine';
+import { notify, runAutomation, runCampaign } from '@aisos/engine';
 import { assertAutopilotAllowed, AutopilotStoppedError } from './guards';
 
 /** Renews social logins before they run out. An account that cannot be renewed is marked so a person can connect it again. */
@@ -29,6 +29,14 @@ export async function feedScan(): Promise<{ checked: number; added: number; fail
     if (r.error) failed++;
   }
   return { checked: due.length, added, failed };
+}
+
+/** Automation rules that are due. Rules write drafts and notify people; they never publish. */
+export async function automationScan(enqueueCampaign: (orgId: string, campaignId: string) => Promise<void>): Promise<{ checked: number; results: string[] }> {
+  const due = await withGlobal(async (db) => (await db.query('select * from due_automations()')).rows);
+  const results: string[] = [];
+  for (const d of due) results.push(await runAutomation(d.org_id, d.automation_id, { enqueueCampaign, assertAllowed: assertAutopilotAllowed }));
+  return { checked: due.length, results: results.filter((r) => r !== 'nothing new') };
 }
 
 /** Posts whose time has come. Nothing is published by itself: people get a reminder to publish by hand. */

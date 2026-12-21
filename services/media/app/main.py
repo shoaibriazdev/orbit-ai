@@ -49,5 +49,58 @@ def health() -> dict:
         },
         "device": device,
         "gpu": gpu,
-        "pipeline": {"probe": "implemented", "transcribe": "pending (M3)", "edit": "pending (M3)", "render": "pending (M3)"},
+        "pipeline": {"probe": "implemented", "transcribe": "implemented", "edit": "in the Orbit API", "render": "in the Orbit API"},
     }
+
+
+# ---------- Speech to text, for captions and short clips (called by the Orbit API only) ----------
+import threading  # noqa: E402
+
+from fastapi import HTTPException  # noqa: E402
+from pydantic import BaseModel, Field  # noqa: E402
+
+_models: dict = {}
+_lock = threading.Lock()
+
+
+class TranscribeIn(BaseModel):
+    path: str
+    language: str | None = Field(default=None, max_length=8)
+    model: str = Field(default="small", pattern="^(tiny|base|small|medium)$")
+
+
+def _inside_storage(path: str) -> str:
+    root = os.path.realpath(os.environ.get("STORAGE_DIR", "./data/storage"))
+    real = os.path.realpath(path)
+    if not real.startswith(root + os.sep) or not os.path.isfile(real):
+        raise HTTPException(400, "The file must be inside Orbit's storage folder")
+    return real
+
+
+@app.post("/transcribe")
+def transcribe(body: TranscribeIn) -> dict:
+    """Words and sentences with times. Runs on this machine; the audio never leaves it."""
+    real = _inside_storage(body.path)
+    if importlib.util.find_spec("faster_whisper") is None:
+        raise HTTPException(503, "Speech to text is not installed in the media service")
+    from faster_whisper import WhisperModel
+    import subprocess
+    import numpy as np
+
+    gpu = _gpu()["cudaDevices"] > 0 and os.environ.get("MEDIA_DEVICE", "auto") != "cpu"
+    with _lock:  # one model in memory at a time, one transcription at a time
+        key = (body.model, gpu)
+        if key not in _models:
+            _models.clear()
+            _models[key] = WhisperModel(body.model, device="cuda" if gpu else "cpu", compute_type="float16" if gpu else "int8")
+        engine = _models[key]
+        pcm = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-i", real, "-vn", "-ar", "16000", "-ac", "1", "-f", "f32le", "-"],
+                             check=True, capture_output=True, timeout=3600).stdout
+        if not pcm:
+            raise HTTPException(400, "The file has no sound")
+        segments, info = engine.transcribe(np.frombuffer(pcm, dtype="<f4"), language=body.language or None, word_timestamps=True, vad_filter=True)
+        out = []
+        for s in segments:
+            out.append({"start": round(s.start, 2), "end": round(s.end, 2), "text": s.text.strip(),
+                        "words": [{"start": round(w.start, 2), "end": round(w.end, 2), "text": w.word.strip()} for w in (s.words or [])]})
+    return {"language": info.language, "duration": round(info.duration, 2), "segments": out}

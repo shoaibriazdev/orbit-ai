@@ -7,7 +7,7 @@ export interface NewAsset {
   data: Buffer;
   filename: string;
   mime: string;
-  kind: 'image' | 'video';
+  kind: 'image' | 'video' | 'audio' | 'document';
   origin: 'ai' | 'stock' | 'edit' | 'export';
   license?: string | null;
   sourceUrl?: string | null;

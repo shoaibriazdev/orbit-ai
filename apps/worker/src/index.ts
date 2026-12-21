@@ -1,7 +1,7 @@
 import { Queue, Worker } from 'bullmq';
 import { Redis } from 'ioredis';
 import { closePool } from '@aisos/db';
-import { campaignJob, duePostsScan, feedScan, stuckCampaigns, tokenRefreshScan } from './jobs';
+import { automationScan, campaignJob, duePostsScan, feedScan, stuckCampaigns, tokenRefreshScan } from './jobs';
 
 const url = new URL(process.env.REDIS_URL ?? 'redis://127.0.0.1:6379');
 const connection = {
@@ -20,6 +20,7 @@ const maintenance = new Queue('maintenance', { connection });
 await maintenance.upsertJobScheduler('token-refresh-scan', { every: 10 * 60_000 }, { name: 'token-refresh-scan' });
 await maintenance.upsertJobScheduler('due-posts', { every: 30_000 }, { name: 'due-posts' });
 await maintenance.upsertJobScheduler('feeds', { every: 10 * 60_000 }, { name: 'feeds' });
+await maintenance.upsertJobScheduler('automations', { every: 60_000 }, { name: 'automations' });
 await maintenance.upsertJobScheduler('recover-campaigns', { every: 5 * 60_000 }, { name: 'recover-campaigns' });
 
 const generation = new Queue('generation', { connection, defaultJobOptions: { attempts: 2, backoff: { type: 'exponential', delay: 5000 }, removeOnComplete: 500, removeOnFail: 1000 } });
@@ -36,6 +37,8 @@ const worker = new Worker(
         return duePostsScan();
       case 'feeds':
         return feedScan();
+      case 'automations':
+        return automationScan(async (orgId, campaignId) => { await again(orgId, campaignId, 0, 'automation'); });
       case 'recover-campaigns': {
         const busy = new Set((await generation.getJobs(['active', 'waiting', 'delayed'])).map((j) => j?.data?.campaignId));
         const stuck = (await stuckCampaigns()).filter((c) => !busy.has(c.campaign_id));
@@ -49,7 +52,7 @@ const worker = new Worker(
   { connection, concurrency: 2 },
 );
 
-worker.on('completed', (job, result) => job.name !== 'due-posts' && log('job completed', { queue: 'maintenance', job: job.name, result }));
+worker.on('completed', (job, result) => job.name !== 'due-posts' && !(job.name === 'automations' && !(result as any)?.results?.length) && log('job completed', { queue: 'maintenance', job: job.name, result }));
 worker.on('failed', (job, err) => log('job failed', { queue: 'maintenance', job: job?.name, error: err.message }));
 
 // One campaign at a time: free AI plans share one small limit per minute.

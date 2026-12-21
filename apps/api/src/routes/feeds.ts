@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { PLATFORM_IDS } from '@aisos/core';
 import { FeedError, fetchFeedText, parseFeed, refreshFeed, trendsUrl, writeAudit } from '@aisos/db';
-import { insertPost, loadCompany, regenerateSection } from '@aisos/engine';
+import { draftFromStory } from '@aisos/engine';
 import { badRequest, forbidden, notFound } from '../lib/errors';
 import { assertCompany, orgAccess, parseUuid, tenant } from '../lib/tenancy';
 import { aiError } from './ai';
@@ -123,40 +123,9 @@ export async function feedRoutes(app: FastifyInstance) {
     const ctx = await orgAccess(req, (req.params as any).orgId, 'content.write');
     const b = z.object({ platform: z.enum(PLATFORM_IDS as [string, ...string[]]), withAi: z.boolean().default(true), angle: z.string().trim().max(300).optional(), language: z.string().trim().max(40).optional() }).parse(req.body);
     if (b.withAi && !ctx.can('ai.use')) throw forbidden();
-    const { item, c } = await tenant(ctx, async (db) => {
-      const item = (await db.query('select i.*, s.kind, s.name source_name from feed_items i join feed_sources s on s.id = i.source_id where i.id = $1', [parseUuid((req.params as any).id)])).rows[0];
-      if (!item) throw notFound('Story');
-      assertCompany(ctx, item.workspace_id);
-      return { item, c: (await loadCompany(db, item.workspace_id))! };
-    });
-    const source = item.link ?? item.related?.[0]?.url ?? null;
-    const isNews = item.kind === 'news' || c.ws.content_policy === 'news';
-    const facts = [item.title, item.summary, ...(item.related ?? []).map((r: any) => `${r.title} (${r.source ?? 'source'})`)].filter(Boolean).join(' | ').slice(0, 1500);
-    const draft = { title: item.title.slice(0, 200), platform: b.platform, caption: '', hook: null, cta: null, hashtags: [] as string[], language: b.language ?? 'English' };
-    let caption = '';
-    let meta: { provider: string; model: string } | null = null;
-    if (b.withAi) {
-      const instruction = [
-        item.kind === 'trends' ? `People are searching for "${item.title}" right now. Write a post that connects this to the company only if it fits naturally.` : 'Write a post about this news story.',
-        'Use only the facts given here. Do not add numbers, names, quotes or events that are not in them. Say where the story comes from.',
-        b.angle ? `Angle: ${b.angle}` : '',
-      ].filter(Boolean).join(' ');
-      const r = await regenerateSection({ orgId: ctx.orgId, workspaceId: c.ws.id, actorId: ctx.user.id, purpose: 'story-draft' }, c, { ...draft, caption: `Story: ${facts}` }, 'caption', instruction.slice(0, 500)).catch(aiError);
-      caption = r.value;
-      meta = r.meta;
-    }
-    return tenant(ctx, async (db) => {
-      const row = await insertPost(db, c, ctx.orgId, ctx.user.id, {
-        ...draft, status: b.withAi ? 'draft' : 'idea', contentType: isNews ? 'news' : 'post', caption, linkUrl: source,
-        aiMeta: meta ? { ...meta, source: 'story', storyId: item.id } : { source: 'story', storyId: item.id },
-      });
-      await db.query(
-        `insert into post_reviews (org_id, workspace_id, post_id, kind, body, user_id) values ($1,$2,$3,'comment',$4,$5)`,
-        [ctx.orgId, c.ws.id, row.id, `From ${item.source_name}: ${item.title}${source ? `\n${source}` : ''}\nCheck the source before this is published.`, ctx.user.id],
-      );
-      await db.query("update feed_items set status = 'used', post_id = $2 where id = $1", [item.id, row.id]);
-      await writeAudit(db, { orgId: ctx.orgId, actorType: 'user', actorId: ctx.user.id, action: 'story.drafted', targetType: 'post', targetId: row.id, data: { storyId: item.id, withAi: b.withAi }, ip: req.ip });
-      return { post: mapPost(row) };
-    });
+    const row = await draftFromStory(ctx.orgId, ctx.user.id, parseUuid((req.params as any).id), b, (ws) => assertCompany(ctx, ws)).catch(aiError);
+    if (!row) throw notFound('Story');
+    await tenant(ctx, (db) => writeAudit(db, { orgId: ctx.orgId, actorType: 'user', actorId: ctx.user.id, action: 'story.drafted', targetType: 'post', targetId: row.id, data: { storyId: (req.params as any).id, withAi: b.withAi }, ip: req.ip }));
+    return { post: mapPost(row) };
   });
 }

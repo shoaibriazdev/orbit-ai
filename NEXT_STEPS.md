@@ -8,6 +8,7 @@
    Or connect Claude Code itself: in Orbit open Settings, Claude, and follow the three steps there.
 6. In Trends & News, add Google Trends for Pakistan and a few news feeds for each company.
 7. Build posting through the official APIs. It stays off until it is switched on.
-8. Build analytics from connected accounts, then the inbox, then Video, Reels and Voice.
+8. Build analytics from connected accounts, then Comments & Inbox (needs comment permissions from each platform).
+9. For Urdu voiceovers: add an Urdu voice in Windows settings if Windows offers one, or connect a paid speech service (only with permission).
 
 Browser tests: start Docker container `aisos-test` (command in `scripts/e2e/serve.ts`), run `npx tsx scripts/e2e/serve.ts --fresh`, then `npx tsx scripts/e2e/demo-data.ts`, then `npx playwright test`.

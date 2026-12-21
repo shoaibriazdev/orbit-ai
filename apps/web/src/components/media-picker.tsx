@@ -45,7 +45,7 @@ export function StockSearch({ workspaceId, onImported }: { workspaceId: string; 
 }
 
 /** Choose a picture of this company: library, upload or free stock. */
-export function MediaPicker({ open, onClose, workspaceId, onPick, kind = 'image', title = 'Choose a picture' }: { open: boolean; onClose: () => void; workspaceId: string; onPick: (a: Asset) => void; kind?: 'image' | 'font'; title?: string }) {
+export function MediaPicker({ open, onClose, workspaceId, onPick, kind = 'image', title = 'Choose a picture' }: { open: boolean; onClose: () => void; workspaceId: string; onPick: (a: Asset) => void; kind?: 'image' | 'font' | 'video' | 'audio'; title?: string }) {
   const { orgId, can } = useSession();
   const [tab, setTab] = useState<'library' | 'stock'>('library');
   const [q, setQ] = useState('');
@@ -66,14 +66,14 @@ export function MediaPicker({ open, onClose, workspaceId, onPick, kind = 'image'
           <div className="mb-4 flex gap-2">
             <Input aria-label="Search" placeholder="Search by name" value={q} onChange={(e) => setQ(e.target.value)} />
             {can('media.upload') && <Button variant="secondary" loading={busy} onClick={() => file.current?.click()}><Upload className="h-4 w-4" /> Upload</Button>}
-            <input ref={file} type="file" hidden accept={kind === 'font' ? '.woff2,.ttf,.otf' : '.jpg,.jpeg,.png,.webp'} onChange={(e) => { void send(e.target.files?.[0]); e.target.value = ''; }} />
+            <input ref={file} type="file" hidden accept={{ font: '.woff2,.ttf,.otf', image: '.jpg,.jpeg,.png,.webp', video: '.mp4,.m4v,.mov,.webm,.mkv', audio: '.mp3,.wav,.m4a' }[kind]} onChange={(e) => { void send(e.target.files?.[0]); e.target.value = ''; }} />
           </div>
           {!list.data && <Skeleton className="h-48" />}
           {list.data?.assets.length === 0 && <Empty icon={<ImageIcon />} title={q ? 'Nothing matches' : 'Nothing here yet'}>Upload a file{kind === 'image' ? ' or look in Free pictures' : ''}.</Empty>}
           <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-5">
             {list.data?.assets.map((a) => (
               <button key={a.id} type="button" title={a.filename} onClick={() => onPick(a)} className="overflow-hidden rounded-lg border border-zinc-200 text-left transition hover:border-brand-500 focus-visible:outline-2 focus-visible:outline-brand-500 dark:border-ink-700">
-                {a.thumbUrl ? <img src={a.thumbUrl} alt="" loading="lazy" className="checker aspect-square w-full object-contain" /> : <span className="flex aspect-square items-center justify-center text-2xl font-semibold">Aa</span>}{/* eslint-disable-line @next/next/no-img-element */}
+                {a.thumbUrl ? <img src={a.thumbUrl} alt="" loading="lazy" className="checker aspect-square w-full object-contain" /> : <span className="flex aspect-square items-center justify-center text-2xl font-semibold">{kind === 'font' ? 'Aa' : kind === 'video' ? '▶' : '♪'}</span>}{/* eslint-disable-line @next/next/no-img-element */}
                 <span className="block truncate px-2 py-1 text-xs">{a.filename}</span>
               </button>
             ))}
