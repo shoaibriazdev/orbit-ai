@@ -24,6 +24,7 @@
     "apps/api/src",
     "apps/api/test",
     "apps/worker/src",
+    "apps/mcp/src",
     "apps/worker/test",
     "packages/core/test",
     "packages/ai/test",

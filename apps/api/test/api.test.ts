@@ -408,6 +408,45 @@ describe('social accounts', () => {
   });
 });
 
+describe('personal access tokens (Claude)', () => {
+  const as = (token: string, method: string, url: string, payload?: unknown) =>
+    app.inject({ method: method as any, url, payload: payload as any, headers: { authorization: `Bearer ${token}` } });
+
+  it('works like the person for content, is refused for sign-in, keys, team and approvals, and can be removed', async () => {
+    const made = await owner.post('/auth/tokens', { name: 'Claude test', days: 7 });
+    expect(made.statusCode).toBe(200);
+    const { token, id } = made.json();
+    expect(token).toMatch(/^orb_/);
+    expect((await owner.get('/auth/tokens')).body).not.toContain(token); // shown only once
+    const admin = await adminDb();
+    try { expect((await admin.query('select token_hash from api_tokens where id = $1', [id])).rows[0].token_hash).not.toContain(token.slice(4, 20)); } finally { await admin.end(); }
+
+    expect((await as(token, 'GET', '/orgs')).json().orgs.some((o: any) => o.id === orgA)).toBe(true);
+    const post = await as(token, 'POST', `/orgs/${orgA}/workspaces/${wsA}/posts`, { title: 'Written by Claude', platform: 'linkedin', caption: 'Check eligibility before every visit.' });
+    expect(post.statusCode).toBe(200); // no CSRF header needed with a token and no cookie
+    const postId = post.json().post.id;
+    expect((await as(token, 'POST', `/orgs/${orgA}/posts/${postId}/transition`, { to: 'pending_approval' })).statusCode).toBe(200);
+    for (const to of ['approved', 'scheduled', 'published']) expect((await as(token, 'POST', `/orgs/${orgA}/posts/${postId}/transition`, { to })).json().error?.code ?? 'x').toMatch(/HUMAN_ONLY|BAD_TRANSITION/);
+    expect((await as(token, 'POST', `/orgs/${orgA}/posts/${postId}/transition`, { to: 'approved' })).statusCode).toBe(403);
+    expect((await as(token, 'POST', `/orgs/${orgA}/posts/${postId}/verify`, { note: 'checked the source' })).statusCode).toBe(403);
+    expect((await as(token, 'POST', `/orgs/${orgA}/posts/bulk`, { ids: [postId], to: 'approved' })).statusCode).toBe(403);
+
+    for (const [m, url, body] of [
+      ['GET', '/auth/tokens'], ['POST', '/auth/tokens', { name: 'x' }], ['POST', '/auth/password', { currentPassword: 'a', newPassword: 'b' }], ['GET', '/platform/settings'],
+      ['GET', `/orgs/${orgA}/ai/providers`], ['GET', `/orgs/${orgA}/members`], ['PATCH', `/orgs/${orgA}`, { name: 'x' }], ['POST', `/orgs/${orgA}/autopilot`, { stopped: true }],
+      ['POST', `/orgs/${orgA}/workspaces/${wsA}/social/facebook/connect`, {}],
+    ] as [string, string, unknown?][]) expect([url, (await as(token, m, url, body)).statusCode]).toEqual([url, 403]);
+
+    // A token sent along with a browser cookie still needs the CSRF header.
+    const mixed = await app.inject({ method: 'POST', url: `/orgs/${orgA}/workspaces/${wsA}/posts`, payload: { title: 'x', platform: 'linkedin' } as any, headers: { authorization: `Bearer ${token}`, cookie: owner.cookie } });
+    expect(mixed.statusCode).toBe(403);
+    expect((await as('orb_' + 'x'.repeat(43), 'GET', '/orgs')).statusCode).toBe(401);
+
+    expect((await owner.post(`/auth/tokens/${id}/revoke`)).statusCode).toBe(200);
+    expect((await as(token, 'GET', '/orgs')).statusCode).toBe(401);
+  });
+});
+
 describe('emergency stop', () => {
   it('stops and resumes autopilot for an organization', async () => {
     await owner.post(`/orgs/${orgA}/autopilot`, { stopped: true, reason: 'test' });

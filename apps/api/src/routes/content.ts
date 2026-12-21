@@ -76,6 +76,13 @@ async function saveContent(db: Db, ctx: OrgContext, row: any, changes: Record<st
   return { post: { ...saved, thumb_id: row.thumb_id }, sentBack: back && row.status !== 'failed' };
 }
 
+/** Approval, scheduling, verification and marking as published stay with a person, never with Claude's token. */
+function humanOnly(ctx: OrgContext, to: string) {
+  if (ctx.user.tokenId && ['approved', 'scheduled', 'published', 'verified'].includes(to)) {
+    throw new HttpError(403, 'HUMAN_ONLY', 'Only a person can approve, schedule, verify or mark a post as published. Open it in Orbit.');
+  }
+}
+
 const transitionBody = z.object({
   to: z.enum(POST_STATUSES),
   note: z.string().trim().max(2000).optional(),
@@ -276,11 +283,13 @@ export async function contentRoutes(app: FastifyInstance) {
   app.post('/orgs/:orgId/posts/:id/transition', async (req) => {
     const ctx = await orgAccess(req, (req.params as any).orgId, 'content.read');
     const b = transitionBody.parse(req.body);
+    humanOnly(ctx, b.to);
     return tenant(ctx, async (db) => ({ post: mapPost(await transition(db, ctx, await getPost(db, ctx, (req.params as any).id, true), b, req.ip)) }));
   });
 
   app.post('/orgs/:orgId/posts/:id/verify', async (req) => {
     const ctx = await orgAccess(req, (req.params as any).orgId, 'content.verify');
+    humanOnly(ctx, 'verified');
     const { note } = z.object({ note: z.string().trim().min(3, 'Say which source you checked').max(1000) }).parse(req.body);
     return tenant(ctx, async (db) => {
       const p = await getPost(db, ctx, (req.params as any).id, true);
@@ -368,6 +377,7 @@ export async function contentRoutes(app: FastifyInstance) {
   app.post('/orgs/:orgId/posts/bulk', async (req) => {
     const ctx = await orgAccess(req, (req.params as any).orgId, 'content.read');
     const b = z.object({ ids: z.array(z.string().uuid()).min(1).max(100), to: z.enum(['pending_approval', 'approved', 'scheduled', 'draft', 'archived']).optional(), shiftDays: z.number().int().min(-60).max(60).optional() }).parse(req.body);
+    if (b.to) humanOnly(ctx, b.to);
     const results: { id: string; ok: boolean; message?: string }[] = [];
     for (const id of b.ids) {
       try {

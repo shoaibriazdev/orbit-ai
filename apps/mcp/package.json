@@ -1,0 +1,16 @@
+{
+  "name": "@aisos/mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Orbit MCP server: lets Claude plan, write and prepare posts in Orbit with a personal access token.",
+  "scripts": {
+    "start": "node --import tsx src/index.ts",
+    "bundle": "node build.mjs"
+  },
+  "dependencies": {
+    "@aisos/core": "*",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "zod": "^3.25.76"
+  }
+}

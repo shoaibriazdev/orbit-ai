@@ -1,0 +1,7 @@
+{
+  "name": "orbit-ai",
+  "owner": { "name": "Shoaib Riaz" },
+  "plugins": [
+    { "name": "orbit", "source": "./claude-plugin/orbit", "description": "Work in Orbit AI from Claude: campaigns, posts, carousels, pictures and video uploads." }
+  ]
+}

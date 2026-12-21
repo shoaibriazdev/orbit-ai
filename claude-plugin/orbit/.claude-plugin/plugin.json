@@ -1,0 +1,8 @@
+{
+  "name": "orbit",
+  "version": "0.1.0",
+  "description": "Work in Orbit AI from Claude: plan campaigns, write and edit posts, make carousels and pictures, and upload edited videos for your companies. People still approve and schedule.",
+  "author": { "name": "Shoaib Riaz" },
+  "homepage": "https://github.com/shoaibriazdev/orbit-ai",
+  "keywords": ["social media", "content", "orbit"]
+}

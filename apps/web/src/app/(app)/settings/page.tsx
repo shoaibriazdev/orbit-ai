@@ -3,13 +3,14 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { ShieldCheck } from 'lucide-react';
+import { ClaudeConnect } from '@/components/claude-connect';
 import { SystemPanel } from '@/components/system-panel';
 import { Alert, Badge, Button, Card, CardHeader, ErrorText, Field, Input, PageHeader, Tabs, ask, toastError } from '@/components/ui';
 import { api, timeAgo } from '@/lib/api';
 import { useApi } from '@/lib/hooks';
 import { useSession } from '@/lib/session';
 
-type Tab = 'security' | 'system';
+type Tab = 'security' | 'claude' | 'system';
 
 function SecurityTab() {
   const { me, reloadMe, reloadCompanies } = useSession();
@@ -90,13 +91,15 @@ export default function SettingsPage() {
   const { can } = useSession();
   const [tab, setTab] = useState<Tab>('security');
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get('tab') === 'system') setTab('system');
+    const t = new URLSearchParams(window.location.search).get('tab');
+    if (t === 'system' || t === 'claude') setTab(t);
   }, []);
   return (
     <div>
-      <PageHeader title="Settings" description="Your sign-in, system health and the emergency stop." />
-      <Tabs value={tab} onChange={setTab} tabs={[{ id: 'security', label: 'Security' }, { id: 'system', label: 'System' }]} />
+      <PageHeader title="Settings" description="Your sign-in, the Claude connection, system health and the emergency stop." />
+      <Tabs value={tab} onChange={setTab} tabs={[{ id: 'security', label: 'Security' }, { id: 'claude', label: 'Claude' }, { id: 'system', label: 'System' }]} />
       {tab === 'security' && <SecurityTab />}
+      {tab === 'claude' && <ClaudeConnect />}
       {tab === 'system' && <SystemPanel />}
       <p className="mt-8 text-[13px] text-zinc-600 dark:text-zinc-400">
         Looking for something else? {can('ai.configure') && <><Link className="font-medium text-brand-700 hover:underline dark:text-brand-300" href="/api-management">API Management</Link>, </>}

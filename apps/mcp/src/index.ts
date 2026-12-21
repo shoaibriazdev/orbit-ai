@@ -1,0 +1,221 @@
+#!/usr/bin/env node
+/**
+ * Orbit MCP server. Claude uses it to plan campaigns, write and edit posts, make carousels and pictures,
+ * and upload media such as edited videos. Rules that stay with people: approving, scheduling, verifying
+ * and publishing (the API refuses these for tokens), and sign-in, keys, team and account connections.
+ */
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { CONTENT_TYPES, PLATFORM_IDS, POST_STATUSES } from '@aisos/core/content';
+import { z } from 'zod';
+import { Orbit } from './orbit';
+
+let orbit: Orbit;
+try { orbit = Orbit.fromEnv(); } catch (e) { console.error((e as Error).message); process.exit(1); }
+const server = new McpServer({ name: 'orbit', version: '0.1.0' });
+
+type Company = { id: string; name: string; orgId: string; orgName: string; role: string; industry: string | null; contentPolicy?: string };
+let cache: { at: number; companies: Company[] } | null = null;
+async function companies(fresh = false): Promise<Company[]> {
+  if (!fresh && cache && Date.now() - cache.at < 60_000) return cache.companies;
+  const { orgs } = await orbit.call<{ orgs: { id: string; name: string; role: string }[] }>('GET', '/orgs');
+  const out: Company[] = [];
+  for (const o of orgs) {
+    const { workspaces } = await orbit.call<{ workspaces: any[] }>('GET', `/orgs/${o.id}/workspaces`);
+    for (const w of workspaces) out.push({ id: w.id, name: w.name, orgId: o.id, orgName: o.name, role: o.role, industry: w.industry ?? null, contentPolicy: w.contentPolicy });
+  }
+  cache = { at: Date.now(), companies: out };
+  return out;
+}
+async function company(idOrName: string): Promise<Company> {
+  const all = await companies();
+  const key = idOrName.trim().toLowerCase();
+  const hit = all.find((c) => c.id === idOrName) ?? all.find((c) => c.name.toLowerCase() === key) ?? all.filter((c) => c.name.toLowerCase().includes(key)).at(0);
+  if (!hit) throw new Error(`No company called "${idOrName}". Use list_companies to see the names.`);
+  return hit;
+}
+/** Finds which organization a post belongs to. */
+async function postOrg(postId: string): Promise<string> {
+  const orgs = [...new Set((await companies()).map((c) => c.orgId))];
+  for (const o of orgs) {
+    try { await orbit.call('GET', `/orgs/${o}/posts/${postId}`); return o; } catch { /* try the next one */ }
+  }
+  throw new Error('Post not found');
+}
+
+const ok = (data: unknown) => ({ content: [{ type: 'text' as const, text: typeof data === 'string' ? data : JSON.stringify(data, null, 2) }] });
+const fail = (e: unknown) => ({ isError: true, content: [{ type: 'text' as const, text: (e as Error).message }] });
+const run = <A,>(fn: (a: A) => Promise<unknown>) => async (a: A) => { try { return ok(await fn(a)); } catch (e) { return fail(e); } };
+const brief = (p: any) => ({ id: p.id, title: p.title, platform: p.platform, status: p.status, scheduledAt: p.scheduledAt, flags: p.flags?.map((f: any) => f.message ?? f.code) ?? [], sensitive: p.sensitive });
+
+const companyArg = z.string().min(1).describe('Company name or id, for example "Healthrix"');
+const platform = z.enum(PLATFORM_IDS as [string, ...string[]]);
+const READ = { readOnlyHint: true, openWorldHint: false };
+const WRITE = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
+
+server.registerTool('list_companies', {
+  title: 'List companies', annotations: READ,
+  description: 'Lists the companies (workspaces) this Orbit account can work on, with their ids. Start here.',
+}, run(async () => (await companies(true)).map(({ id, name, orgName, role, industry }) => ({ id, name, organization: orgName, yourRole: role, industry }))));
+
+server.registerTool('get_company', {
+  title: 'Company profile', annotations: READ,
+  description: 'Brand voice, audience, rules and saved facts of one company. Read this before writing for it. Only use facts from here or from the person; never invent statistics, quotes or news.',
+  inputSchema: { company: companyArg },
+}, run(async ({ company: c }) => {
+  const co = await company(c);
+  const ws = await orbit.call('GET', `/orgs/${co.orgId}/workspaces/${co.id}`);
+  const kb = await orbit.call<{ items: any[] }>('GET', `/orgs/${co.orgId}/workspaces/${co.id}/kb`).catch(() => ({ items: [] }));
+  return { ...ws, facts: (kb.items ?? []).filter((i: any) => i.status !== 'archived').slice(0, 60).map((i: any) => ({ title: i.title, text: i.content, verified: i.verified, source: i.sourceUrl })) };
+}));
+
+server.registerTool('list_posts', {
+  title: 'List posts', annotations: READ,
+  description: `Lists posts, newest first, or by planned time. Statuses: ${POST_STATUSES.join(', ')}.`,
+  inputSchema: {
+    company: companyArg.optional(), status: z.array(z.enum(POST_STATUSES)).optional(), platform: platform.optional(), search: z.string().max(100).optional(),
+    from: z.string().datetime({ offset: true }).optional().describe('Planned on or after, ISO time'), to: z.string().datetime({ offset: true }).optional(), limit: z.number().int().min(1).max(100).default(30),
+  },
+}, run(async (a) => {
+  const targets = a.company ? [await company(a.company)] : await companies();
+  const out: unknown[] = [];
+  for (const orgId of [...new Set(targets.map((t) => t.orgId))]) {
+    const q = new URLSearchParams({ limit: String(a.limit), order: a.from || a.to ? 'scheduled' : 'updated' });
+    if (a.company) q.set('workspaceId', targets[0].id);
+    if (a.status?.length) q.set('status', a.status.join(','));
+    if (a.platform) q.set('platform', a.platform);
+    if (a.search) q.set('q', a.search);
+    if (a.from) q.set('from', a.from);
+    if (a.to) q.set('to', a.to);
+    const { posts } = await orbit.call<{ posts: any[] }>('GET', `/orgs/${orgId}/posts?${q}`);
+    const names = new Map(targets.map((t) => [t.id, t.name]));
+    out.push(...posts.map((p) => ({ ...brief(p), company: names.get(p.workspaceId) ?? p.workspaceId })));
+  }
+  return out;
+}));
+
+server.registerTool('get_post', {
+  title: 'Read a post', annotations: READ, description: 'The full post with caption, hashtags, checks, history and comments.',
+  inputSchema: { postId: z.string().uuid() },
+}, run(async ({ postId }) => orbit.call('GET', `/orgs/${await postOrg(postId)}/posts/${postId}`)));
+
+const content = {
+  title: z.string().min(1).max(200), caption: z.string().max(63000).optional(), hook: z.string().max(500).optional(), cta: z.string().max(500).optional(),
+  hashtags: z.array(z.string().max(80)).max(30).optional(), contentType: z.enum(CONTENT_TYPES).optional(), language: z.string().max(40).optional(),
+  linkUrl: z.string().url().optional(), imagePrompt: z.string().max(2000).optional(), mediaIds: z.array(z.string().uuid()).max(20).optional().describe('Files from the media library'),
+};
+
+server.registerTool('create_post', {
+  title: 'Write a post', annotations: WRITE,
+  description: 'Saves a new draft post for a company. Orbit checks it for risky claims. A person approves and schedules it in Orbit; nothing is published.',
+  inputSchema: { company: companyArg, platform, ...content, plannedAt: z.string().datetime({ offset: true }).optional().describe('Suggested time, ISO with offset'), idea: z.boolean().default(false).describe('Save as an idea instead of a draft') },
+}, run(async ({ company: c, idea, plannedAt, ...b }) => {
+  const co = await company(c);
+  const { post } = await orbit.call<{ post: any }>('POST', `/orgs/${co.orgId}/workspaces/${co.id}/posts`, { ...b, status: idea ? 'idea' : 'draft', scheduledAt: plannedAt });
+  return { ...brief(post), next: 'Send it for approval with change_post_status, or let a person review it in Orbit.' };
+}));
+
+server.registerTool('update_post', {
+  title: 'Edit a post', annotations: WRITE,
+  description: 'Changes the text, hashtags, media or planned time of a post. An approved post goes back to draft when its content changes.',
+  inputSchema: { postId: z.string().uuid(), ...Object.fromEntries(Object.entries(content).map(([k, v]) => [k, (v as z.ZodTypeAny).optional()])), platform: platform.optional(), plannedAt: z.string().datetime({ offset: true }).nullable().optional() },
+}, run(async ({ postId, plannedAt, ...b }: any) => {
+  const orgId = await postOrg(postId);
+  const r = await orbit.call<{ post: any; sentBack: boolean }>('PATCH', `/orgs/${orgId}/posts/${postId}`, { ...b, ...(plannedAt !== undefined ? { scheduledAt: plannedAt } : {}) });
+  return { ...brief(r.post), sentBackToDraft: r.sentBack };
+}));
+
+server.registerTool('change_post_status', {
+  title: 'Send for approval or archive', annotations: WRITE,
+  description: 'Moves a post to idea, draft, pending_approval or archived. Approving, scheduling and publishing are done by a person in Orbit.',
+  inputSchema: { postId: z.string().uuid(), to: z.enum(['idea', 'draft', 'pending_approval', 'archived']), note: z.string().max(2000).optional() },
+}, run(async ({ postId, to, note }) => brief((await orbit.call<{ post: any }>('POST', `/orgs/${await postOrg(postId)}/posts/${postId}/transition`, { to, note })).post)));
+
+server.registerTool('comment_on_post', {
+  title: 'Comment on a post', annotations: WRITE, description: 'Adds a review comment that the team sees on the post.',
+  inputSchema: { postId: z.string().uuid(), text: z.string().min(1).max(2000) },
+}, run(async ({ postId, text }) => orbit.call('POST', `/orgs/${await postOrg(postId)}/posts/${postId}/comments`, { body: text })));
+
+server.registerTool('start_campaign', {
+  title: 'Start a campaign', annotations: WRITE,
+  description: "Orbit's own AI plans and writes a series of posts for a company in the background, using the company's brand and free-mode rules. Check progress with get_campaign.",
+  inputSchema: {
+    company: companyArg, brief: z.string().min(5).max(4000), name: z.string().max(120).optional(), goal: z.string().max(300).optional(),
+    platforms: z.array(platform).min(1).max(10), language: z.string().max(40).default('English'),
+    startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), days: z.number().int().min(1).max(60).default(7), postCount: z.number().int().min(1).max(30).default(7),
+  },
+}, run(async ({ company: c, ...b }) => {
+  const co = await company(c);
+  return (await orbit.call<{ campaign: any }>('POST', `/orgs/${co.orgId}/workspaces/${co.id}/campaigns`, b)).campaign;
+}));
+
+server.registerTool('get_campaign', {
+  title: 'Campaign progress', annotations: READ, description: 'Status of a campaign and how many posts are ready.',
+  inputSchema: { company: companyArg, campaignId: z.string().uuid() },
+}, run(async ({ company: c, campaignId }) => orbit.call('GET', `/orgs/${(await company(c)).orgId}/campaigns/${campaignId}`)));
+
+server.registerTool('make_carousel', {
+  title: 'Make a carousel', annotations: WRITE,
+  description: "Writes and designs a carousel in the company's brand with Orbit's AI. With a platform, it also saves a draft post for it. Open it in Carousel Studio to export PNG, PDF or MP4.",
+  inputSchema: { company: companyArg, topic: z.string().min(4).max(1000), slides: z.number().int().min(3).max(12).default(7), language: z.string().max(40).default('English'), notes: z.string().max(1500).optional(), platform: platform.optional() },
+}, run(async ({ company: c, ...b }) => {
+  const co = await company(c);
+  const r = await orbit.call<any>('POST', `/orgs/${co.orgId}/workspaces/${co.id}/designs/generate`, b);
+  return { designId: r.design?.id, name: r.design?.name, caption: r.caption, hashtags: r.hashtags, postId: r.postId };
+}));
+
+server.registerTool('make_image', {
+  title: 'Make a picture', annotations: WRITE,
+  description: "Makes a picture with the company's AI picture provider and saves it to its media library. No text, logos or identifiable patients.",
+  inputSchema: {
+    company: companyArg, prompt: z.string().min(3).max(2000), width: z.number().int().min(256).max(2048).default(1080), height: z.number().int().min(256).max(2048).default(1350),
+    style: z.enum(['photo', 'illustration', 'render', 'minimal', 'none']).default('photo'), useBrandColors: z.boolean().default(true),
+  },
+}, run(async ({ company: c, ...b }) => {
+  const co = await company(c);
+  const r = await orbit.call<any>('POST', `/orgs/${co.orgId}/workspaces/${co.id}/images/generate`, b);
+  return { mediaId: r.asset?.id, file: r.asset?.filename, provider: r.provider, model: r.model };
+}));
+
+server.registerTool('find_free_images', {
+  title: 'Find free pictures', annotations: { readOnlyHint: true, openWorldHint: true },
+  description: 'Searches openly licensed pictures (Openverse). Import one with import_free_image; keep its licence credit.',
+  inputSchema: { company: companyArg, query: z.string().min(2).max(100), page: z.number().int().min(1).max(10).default(1) },
+}, run(async ({ company: c, query, page }) => {
+  const co = await company(c);
+  const r = await orbit.call<any>('GET', `/orgs/${co.orgId}/workspaces/${co.id}/stock?${new URLSearchParams({ q: query, page: String(page) })}`);
+  return (r.results ?? []).slice(0, 20).map((i: any) => ({ id: i.id, title: i.title, license: i.license, creator: i.creator, preview: i.thumb, source: i.page }));
+}));
+
+server.registerTool('import_free_image', {
+  title: 'Import a free picture', annotations: WRITE, description: 'Saves a picture from find_free_images to the media library with its licence.',
+  inputSchema: { company: companyArg, imageId: z.string().uuid() },
+}, run(async ({ company: c, imageId }) => {
+  const co = await company(c);
+  const r = await orbit.call<any>('POST', `/orgs/${co.orgId}/workspaces/${co.id}/stock/import`, { id: imageId });
+  return { mediaId: r.asset?.id, file: r.asset?.filename, license: r.asset?.license };
+}));
+
+server.registerTool('list_media', {
+  title: 'List media', annotations: READ, description: "Files in a company's media library.",
+  inputSchema: { company: companyArg, kind: z.enum(['video', 'image', 'audio', 'font', 'document']).optional(), search: z.string().max(100).optional() },
+}, run(async ({ company: c, kind, search }) => {
+  const co = await company(c);
+  const q = new URLSearchParams();
+  if (kind) q.set('kind', kind);
+  if (search) q.set('q', search);
+  const r = await orbit.call<any>('GET', `/orgs/${co.orgId}/workspaces/${co.id}/media?${q}`);
+  return (r.assets ?? []).slice(0, 100).map((m: any) => ({ id: m.id, file: m.filename, kind: m.kind, license: m.license, createdAt: m.createdAt }));
+}));
+
+server.registerTool('upload_media', {
+  title: 'Upload a file', annotations: WRITE,
+  description: 'Uploads a file from this computer to the company media library, for example a video you edited with ffmpeg. Then attach it to a post with update_post mediaIds. Only upload files the company may use.',
+  inputSchema: { company: companyArg, path: z.string().min(1).describe('Full path of the file on this computer'), license: z.string().max(300).optional().describe('Who made it, or the licence'), tags: z.array(z.string().max(40)).max(10).optional() },
+}, run(async ({ company: c, path, license, tags }) => {
+  const co = await company(c);
+  const r = await orbit.upload(co.orgId, co.id, path, { license, tags });
+  return { mediaId: r.asset?.id, file: r.asset?.filename, kind: r.asset?.kind };
+}));
+
+await server.connect(new StdioServerTransport());

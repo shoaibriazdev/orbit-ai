@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "orbit": {
+      "command": "node",
+      "args": ["claude-plugin/orbit/server/orbit-mcp.mjs"],
+      "env": { "ORBIT_URL": "${ORBIT_URL:-http://localhost:3000}", "ORBIT_TOKEN": "${ORBIT_TOKEN}" }
+    }
+  }
+}

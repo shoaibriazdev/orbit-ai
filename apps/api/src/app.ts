@@ -4,7 +4,7 @@ import helmet from '@fastify/helmet';
 import multipart from '@fastify/multipart';
 import rateLimit from '@fastify/rate-limit';
 import { env } from './env';
-import { csrfGuard, loadSession } from './lib/auth';
+import { csrfGuard, loadSession, tokenGuard } from './lib/auth';
 import { errorHandler } from './lib/errors';
 import { closeQueues } from './lib/queues';
 import { aiRoutes } from './routes/ai';
@@ -35,6 +35,7 @@ export async function buildApp(opts: { logger?: boolean } = {}) {
   app.setErrorHandler(errorHandler);
   app.addHook('onRequest', csrfGuard);
   app.addHook('onRequest', loadSession);
+  app.addHook('onRequest', tokenGuard);
   app.addHook('onClose', async () => closeQueues());
 
   await app.register(systemRoutes);

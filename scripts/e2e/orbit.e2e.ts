@@ -3,6 +3,8 @@ import { expect, test as base, type Page } from '@playwright/test';
 import { PDFDocument } from 'pdf-lib';
 import { unzipSync } from 'fflate';
 import sharp from 'sharp';
+import { Client as McpClient } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { STUB_APP } from './social-stub';
 import { E2E } from './fixture';
 
@@ -282,6 +284,57 @@ test('social accounts connect by logging in, not by typing an ID', async ({ app:
   await card('LinkedIn').getByRole('button', { name: /^Disconnect/ }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Disconnect' }).click();
   await expect(card('LinkedIn').getByText('Test Person')).toHaveCount(0);
+});
+
+test('Claude connects through the Orbit plugin and writes drafts, but cannot approve', async ({ app: page }) => {
+  test.setTimeout(240_000);
+  await page.goto('/settings?tab=claude');
+  await page.getByRole('button', { name: 'Make token' }).click();
+  const command = await page.getByText(/^setx ORBIT_TOKEN/).textContent();
+  const token = command!.match(/orb_[A-Za-z0-9_-]+/)![0];
+  await page.screenshot({ path: `${shots}flow-claude-token.png` });
+  await page.getByRole('button', { name: 'I saved it' }).click();
+  await expect(page.getByText('Claude on this PC')).toBeVisible();
+  await expect(page.getByText(token)).toHaveCount(0);
+
+  // The same bundled server the plugin ships, started the way Claude starts it.
+  const mcp = new McpClient({ name: 'e2e', version: '1' });
+  await mcp.connect(new StdioClientTransport({ command: process.execPath, args: ['claude-plugin/orbit/server/orbit-mcp.mjs'], env: { ...process.env, ORBIT_URL: E2E.baseUrl, ORBIT_TOKEN: token } as Record<string, string> }));
+  const tool = async (name: string, args: Record<string, unknown> = {}) => {
+    const r: any = await mcp.callTool({ name, arguments: args }, undefined, { timeout: 120_000 });
+    const text = r.content?.[0]?.text ?? '';
+    return { error: !!r.isError, text, data: (() => { try { return JSON.parse(text); } catch { return null; } })() };
+  };
+  try {
+    const names = (await mcp.listTools()).tools.map((t) => t.name);
+    expect(names).toEqual(expect.arrayContaining(['list_companies', 'get_company', 'create_post', 'make_carousel', 'upload_media']));
+    expect(names.join()).not.toMatch(/approve|publish|schedule|verify/);
+    const list = await tool('list_companies');
+    expect(list.data.map((c: any) => c.name)).toEqual(expect.arrayContaining([expect.stringMatching(/Healthrix/)]));
+    expect((await tool('get_company', { company: 'Healthrix' })).text).toMatch(/Healthrix/);
+    const draft = await tool('create_post', { company: 'Healthrix', platform: 'linkedin', title: `From Claude ${stamp}`, caption: 'Check coverage the day before each visit.', hashtags: ['MedicalBilling'] });
+    expect(draft.error, draft.text).toBe(false);
+    expect((await tool('change_post_status', { postId: draft.data.id, to: 'pending_approval' })).data.status).toBe('pending_approval');
+    const sneaky = await mcp.callTool({ name: 'change_post_status', arguments: { postId: draft.data.id, to: 'approved' } });
+    expect(sneaky.isError).toBe(true);
+    const carousel = await tool('make_carousel', { company: 'Healthrix', topic: 'Five reasons claims get denied', slides: 5, platform: 'instagram' });
+    expect(carousel.error, carousel.text).toBe(false);
+    expect(carousel.data.postId).toBeTruthy();
+    const file = `data/e2e/claude-upload-${stamp}.png`;
+    await sharp({ create: { width: 64, height: 64, channels: 3, background: '#2952cc' } }).png().toFile(file);
+    const up = await tool('upload_media', { company: 'Healthrix', path: file, license: 'Made for the test' });
+    expect(up.error, up.text).toBe(false);
+    expect((await tool('update_post', { postId: draft.data.id, mediaIds: [up.data.mediaId] })).error).toBe(false);
+    expect((await tool('list_posts', { company: 'Healthrix', search: `From Claude ${stamp}` })).data[0].status).toBe('draft'); // the edit sent it back
+  } finally { await mcp.close(); }
+
+  // The person still approves it in Orbit, and can take Claude's access away.
+  await page.goto('/settings?tab=claude');
+  await page.getByRole('button', { name: 'Remove Claude on this PC' }).first().click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click();
+  await expect(page.getByText('None yet.')).toBeVisible();
+  const r = await page.request.fetch('/api/orgs', { headers: { authorization: `Bearer ${token}` } });
+  expect(r.status()).toBe(401);
 });
 
 test('companies never see each other', async ({ app: page }) => {

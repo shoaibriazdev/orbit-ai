@@ -8,13 +8,15 @@ import {
   openPlatform,
   otpauthUrl,
   passwordProblem,
+  randomToken,
+  sha256Hex,
   sealPlatform,
   verifyPassword,
   verifyTotp,
 } from '@aisos/core';
 import { withGlobal, withTenant, writeAudit } from '@aisos/db';
 import { env } from '../env';
-import { createSession, requireUser, revokeSession, SESSION_COOKIE } from '../lib/auth';
+import { createSession, requireUser, revokeSession, SESSION_COOKIE, TOKEN_PREFIX } from '../lib/auth';
 import { badRequest, HttpError } from '../lib/errors';
 
 const email = z.string().trim().toLowerCase().email().max(200);
@@ -113,6 +115,7 @@ export async function authRoutes(app: FastifyInstance) {
       await db.query('update users set password_hash = $2, updated_at = now() where id = $1', [u.id, hash]);
       // Sign out every other session.
       await db.query('update sessions set revoked_at = now() where user_id = $1 and id <> $2 and revoked_at is null', [u.id, u.sessionId]);
+      await db.query('update api_tokens set revoked_at = now() where user_id = $1 and revoked_at is null', [u.id]); // a new password also ends Claude's access
     });
     return { ok: true };
   });
@@ -128,6 +131,31 @@ export async function authRoutes(app: FastifyInstance) {
   app.post('/auth/sessions/revoke-others', async (req) => {
     const u = requireUser(req);
     await withGlobal((db) => db.query('update sessions set revoked_at = now() where user_id = $1 and id <> $2 and revoked_at is null', [u.id, u.sessionId]));
+    return { ok: true };
+  });
+
+  // --- Personal access tokens for Claude. Shown once, stored as a hash. ---
+  app.get('/auth/tokens', async (req) => {
+    const u = requireUser(req);
+    const rows = await withGlobal(async (db) => (await db.query('select id, name, prefix, created_at, last_used_at, expires_at from api_tokens where user_id = $1 and revoked_at is null and expires_at > now() order by created_at desc', [u.id])).rows);
+    return { tokens: rows.map((t) => ({ id: t.id, name: t.name, prefix: t.prefix, createdAt: t.created_at, lastUsedAt: t.last_used_at, expiresAt: t.expires_at })) };
+  });
+  app.post('/auth/tokens', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
+    const u = requireUser(req);
+    const b = z.object({ name: z.string().trim().min(1).max(80), days: z.number().int().min(1).max(365).default(90) }).parse(req.body);
+    const token = TOKEN_PREFIX + randomToken(32);
+    const row = await withGlobal(async (db) => {
+      if ((await db.query('select count(*)::int n from api_tokens where user_id = $1 and revoked_at is null and expires_at > now()', [u.id])).rows[0].n >= 10) throw badRequest('You have 10 tokens. Remove one first.');
+      return (await db.query("insert into api_tokens (user_id, name, token_hash, prefix, expires_at) values ($1,$2,$3,$4, now() + make_interval(days => $5)) returning id, expires_at", [u.id, b.name, sha256Hex(token), token.slice(0, 10), b.days])).rows[0];
+    });
+    req.log.info({ tokenId: row.id }, 'token created');
+    return { id: row.id, token, expiresAt: row.expires_at };
+  });
+  app.post('/auth/tokens/:id/revoke', async (req) => {
+    const u = requireUser(req);
+    const id = z.string().uuid().parse((req.params as any).id);
+    const r = await withGlobal((db) => db.query('update api_tokens set revoked_at = now() where id = $1 and user_id = $2 and revoked_at is null', [id, u.id]));
+    if (!r.rowCount) throw new HttpError(404, 'NOT_FOUND', 'Token not found');
     return { ok: true };
   });
 
