@@ -22080,6 +22080,63 @@ server.registerTool("add_news_source", {
   const r = await orbit.call("POST", `/orgs/${co.orgId}/workspaces/${co.id}/feeds`, body);
   return { source: r.feed.name, storiesFound: r.added };
 }));
+var KINDS = ["picture_or_file", "carousel", "post", "company_fact", "news_source"];
+server.registerTool("list_removed", {
+  title: "List removed items",
+  annotations: READ,
+  description: "Lists what was removed (archived) from a company, so it can be restored: pictures and files, carousels, posts, company facts and news sources.",
+  inputSchema: { company: companyArg, kind: external_exports.enum(KINDS) }
+}, run(async ({ company: c, kind }) => {
+  const co = await company(c);
+  const ws = `/orgs/${co.orgId}/workspaces/${co.id}`;
+  if (kind === "picture_or_file") return ((await orbit.call("GET", `${ws}/media?includeArchived=true`)).assets ?? []).filter((m) => m.status === "archived").map((m) => ({ id: m.id, file: m.filename, kind: m.kind }));
+  if (kind === "carousel") return ((await orbit.call("GET", `${ws}/designs?includeArchived=true`)).designs ?? []).filter((d) => d.status === "archived").map((d) => ({ id: d.id, name: d.name }));
+  if (kind === "post") return ((await orbit.call("GET", `/orgs/${co.orgId}/posts?workspaceId=${co.id}&status=archived&limit=50`)).posts ?? []).map(brief);
+  if (kind === "company_fact") return ((await orbit.call("GET", `${ws}/kb?includeArchived=true`)).items ?? []).filter((i) => i.status === "archived").map((i) => ({ id: i.id, title: i.title }));
+  return ((await orbit.call("GET", `${ws}/feeds`)).feeds ?? []).filter((f) => !f.enabled).map((f) => ({ id: f.id, name: f.name }));
+}));
+async function setRemoved(c, kind, id, removed) {
+  const co = await company(c);
+  const ws = `/orgs/${co.orgId}/workspaces/${co.id}`;
+  if (kind === "picture_or_file") await orbit.call("POST", `${ws}/media/${id}/archive`, { archived: removed });
+  else if (kind === "carousel") await orbit.call("POST", `${ws}/designs/${id}/archive`, { archived: removed });
+  else if (kind === "post") await orbit.call("POST", `/orgs/${co.orgId}/posts/${id}/transition`, { to: removed ? "archived" : "draft", note: removed ? "Removed by the Orbit AI Assistant" : "Restored by the Orbit AI Assistant" });
+  else if (kind === "company_fact") await orbit.call("PATCH", `${ws}/kb/${id}`, { status: removed ? "archived" : "active" });
+  else await orbit.call("PATCH", `/orgs/${co.orgId}/feeds/${id}`, { enabled: !removed });
+  return removed ? "Removed. It is kept in the archive and can be restored with restore_item; nothing is erased." : kind === "post" ? "Restored as a draft." : "Restored.";
+}
+server.registerTool("remove_item", {
+  title: "Remove (archive) items",
+  annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+  description: "Removes pictures and files, carousels, posts, company facts or news sources from view. Orbit never erases: removed items go to the archive and can be restored. A published or scheduled post needs scheduling rights to remove. Say clearly what you removed.",
+  inputSchema: { company: companyArg, kind: external_exports.enum(KINDS), ids: external_exports.array(external_exports.string().uuid()).min(1).max(50) }
+}, run(async ({ company: c, kind, ids }) => {
+  const out = {};
+  for (const id of ids) {
+    try {
+      out[id] = await setRemoved(c, kind, id, true);
+    } catch (e) {
+      out[id] = `Not removed: ${e.message}`;
+    }
+  }
+  return out;
+}));
+server.registerTool("restore_item", {
+  title: "Restore removed items",
+  annotations: WRITE,
+  description: "Brings back items removed with remove_item. A restored post comes back as a draft.",
+  inputSchema: { company: companyArg, kind: external_exports.enum(KINDS), ids: external_exports.array(external_exports.string().uuid()).min(1).max(50) }
+}, run(async ({ company: c, kind, ids }) => {
+  const out = {};
+  for (const id of ids) {
+    try {
+      out[id] = await setRemoved(c, kind, id, false);
+    } catch (e) {
+      out[id] = `Not restored: ${e.message}`;
+    }
+  }
+  return out;
+}));
 var PAGES = {
   overview: "/overview",
   content: "/content",

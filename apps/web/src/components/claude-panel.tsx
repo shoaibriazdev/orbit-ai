@@ -23,7 +23,7 @@ const LABEL: Record<string, string> = {
   find_free_images: 'Searching free pictures', import_free_image: 'Saving a free picture', list_media: 'Looking at media', upload_media: 'Uploading a file',
   list_trends_and_news: 'Reading trends and news', draft_from_story: 'Drafting from a story', dashboard: 'Reading the dashboard', notifications: 'Reading notifications', list_campaigns: 'Looking at campaigns',
   search_orbit: 'Searching Orbit', rewrite_post_part: 'Rewriting with AI', copy_post: 'Copying a post', move_posts: 'Moving posts in the calendar', edit_image: 'Editing a picture',
-  add_company_fact: 'Saving a company fact', add_news_source: 'Adding a news source', open_page: 'Opening a page', ask_to_confirm: 'Asking you to confirm',
+  add_company_fact: 'Saving a company fact', add_news_source: 'Adding a news source', open_page: 'Opening a page', remove_item: 'Removing to the archive', restore_item: 'Restoring from the archive', list_removed: 'Looking in the archive', ask_to_confirm: 'Asking you to confirm',
 };
 const KEY = 'orbit-claude-session';
 const PAGES: Record<string, string> = {

@@ -37,6 +37,14 @@ if (/approve/i.test(message)) {
   await call('change_post_status', { postId: posts[0].id, to: 'pending_approval' });
   await call('ask_to_confirm', { postId: posts[0].id, action: 'approve', reason: 'It is ready and has no flags.' });
   reply = 'Approve ka button aap ko dikha diya hai. Faisla aap ka hai.';
+} else if (/delete/i.test(message)) {
+  const media = (await call('list_media', { company: companyName })).data;
+  const r = await call('remove_item', { company: companyName, kind: 'picture_or_file', ids: [media[0].id] });
+  const gone = (await call('list_removed', { company: companyName, kind: 'picture_or_file' })).data;
+  if (!gone.some((m) => m.id === media[0].id)) throw new Error('not in the archive');
+  await call('restore_item', { company: companyName, kind: 'picture_or_file', ids: [media[0].id] });
+  const back = (await call('list_media', { company: companyName })).data;
+  reply = `Hata diya aur wapas bhi la sakta hoon: ${media[0].file}. ${back.some((m) => m.id === media[0].id) ? 'Wapas aa gayi.' : 'Wapas nahi aayi.'} ${Object.values(r.data)[0]}`;
 } else if (/calendar/i.test(message)) {
   const d = await call('dashboard', { company: companyName, days: 30 });
   await call('open_page', { page: 'calendar' });

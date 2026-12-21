@@ -321,6 +321,10 @@ test('the Claude panel inside Orbit writes a draft with Claude Code on this PC, 
   await expect(panel.getByText('Approve ka button aap ko dikha diya hai. Faisla aap ka hai.')).toBeVisible({ timeout: 60_000 });
   await panel.getByRole('button', { name: 'Approve', exact: true }).click(); // the person decides, with their own sign-in
   await expect(panel.getByText('Approved by you.')).toBeVisible();
+  await box.fill('pehli image delete karo');
+  await box.press('Enter');
+  await expect(panel.getByText(/Wapas aa gayi\./)).toBeVisible({ timeout: 60_000 });
+  await expect(panel.getByText(/nothing is erased/)).toBeVisible();
   await box.fill('calendar dikhao');
   await box.press('Enter');
   await expect(page).toHaveURL(/\/calendar/, { timeout: 60_000 });

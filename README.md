@@ -52,7 +52,7 @@ The owner sees an **AI Assistant** button at the top of Orbit (the Orbit AI Assi
 1. Install Claude Code on this PC and sign in once: open PowerShell and run `claude auth login`.
 2. Start Orbit with `start.bat` and press **AI Assistant**.
 
-It works only on the PC where Orbit runs, and only for the owner. The assistant can read the dashboard, notifications and campaigns, search Orbit, write and rewrite posts, copy and move posts, edit pictures, save company facts, add news sources and open any page for you. It cannot approve, schedule or publish: when you ask, it shows you a button and you press it.
+It works only on the PC where Orbit runs, and only for the owner. The assistant can read the dashboard, notifications and campaigns, search Orbit, write and rewrite posts, copy and move posts, edit pictures, save company facts, add news sources, remove things to the archive (and bring them back) and open any page for you. Nothing is ever erased. It cannot approve, schedule or publish: when you ask, it shows you a button and you press it.
 
 ## Use Orbit from Claude
 

@@ -51,7 +51,7 @@ export async function designRoutes(app: FastifyInstance) {
       const ws = await getWorkspace(db, (req.params as any).wsId);
       const rows = (await db.query(
         `select id, org_id, workspace_id, name, template_id, version, status, thumb_asset_id, created_at, updated_at, jsonb_array_length(doc->'slides') slide_count, (doc->>'width')::int w, (doc->>'height')::int h
-           from designs where workspace_id = $1 and status = 'active' order by updated_at desc limit 200`, [ws.id])).rows;
+           from designs where workspace_id = $1 and status = any($2) order by updated_at desc limit 200`, [ws.id, (req.query as any)?.includeArchived === 'true' ? ['active', 'archived'] : ['active']])).rows;
       return { designs: rows.map((d) => mapDesign(d)) };
     });
   });
@@ -148,9 +148,10 @@ export async function designRoutes(app: FastifyInstance) {
   app.post(`${base}/designs/:id/archive`, async (req) => {
     const ctx = await orgAccess(req, (req.params as any).orgId, 'design.write');
     return tenant(ctx, async (db) => {
+      const { archived } = z.object({ archived: z.boolean().default(true) }).parse(req.body ?? {});
       const d = await load(db, req);
-      await db.query("update designs set status = 'archived', updated_at = now() where id = $1", [d.id]);
-      await writeAudit(db, { orgId: ctx.orgId, actorType: 'user', actorId: ctx.user.id, action: 'design.archived', targetType: 'design', targetId: d.id, ip: req.ip });
+      await db.query('update designs set status = $2, updated_at = now() where id = $1', [d.id, archived ? 'archived' : 'active']);
+      await writeAudit(db, { orgId: ctx.orgId, actorType: 'user', actorId: ctx.user.id, action: archived ? 'design.archived' : 'design.restored', targetType: 'design', targetId: d.id, ip: req.ip });
       return { ok: true };
     });
   });
