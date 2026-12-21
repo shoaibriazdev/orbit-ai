@@ -21972,4 +21972,151 @@ server.registerTool("draft_from_story", {
   }
   throw last ?? new Error("Story not found");
 }));
+var orgOf = async (c) => c ? (await company(c)).orgId : (await companies())[0]?.orgId;
+var BASE = (process.env.ORBIT_URL || "http://localhost:3000").replace(/\/+$/, "");
+server.registerTool("dashboard", {
+  title: "Dashboard numbers",
+  annotations: READ,
+  description: "Counts from Orbit's own data for a period: posts created, scheduled, waiting for approval, published, carousels, AI use and cost, upcoming posts. Audience numbers are not available.",
+  inputSchema: { company: companyArg.optional(), days: external_exports.number().int().min(1).max(365).default(30) }
+}, run(async ({ company: c, days }) => {
+  const orgId = await orgOf(c);
+  const q = new URLSearchParams({ from: new Date(Date.now() - days * 864e5).toISOString(), to: new Date(Date.now() + 864e5).toISOString() });
+  if (c) q.set("workspaceId", (await company(c)).id);
+  const d = await orbit.call("GET", `/orgs/${orgId}/dashboard?${q}`);
+  return { byStatus: d.status, totals: d.totals, ai: d.ai, platforms: d.platforms, companies: d.companies, upcoming: (d.upcoming ?? []).slice(0, 10).map(brief) };
+}));
+server.registerTool("notifications", {
+  title: "Notifications",
+  annotations: READ,
+  description: "Recent notifications: posts due, approvals, failed jobs and campaign updates.",
+  inputSchema: {}
+}, run(async () => {
+  const out = [];
+  for (const o of [...new Set((await companies()).map((c) => c.orgId))]) out.push(...(await orbit.call("GET", `/orgs/${o}/notifications`)).notifications.slice(0, 20));
+  return out;
+}));
+server.registerTool("list_campaigns", {
+  title: "List campaigns",
+  annotations: READ,
+  description: "Campaigns with their status and how many posts they made.",
+  inputSchema: { company: companyArg.optional() }
+}, run(async ({ company: c }) => {
+  const co = c ? await company(c) : null;
+  const orgId = co?.orgId ?? await orgOf();
+  return (await orbit.call("GET", `/orgs/${orgId}/campaigns${co ? `?workspaceId=${co.id}` : ""}`)).campaigns;
+}));
+server.registerTool("search_orbit", {
+  title: "Search Orbit",
+  annotations: READ,
+  description: "Searches posts, campaigns, carousels and media by words.",
+  inputSchema: { text: external_exports.string().min(2).max(80), company: companyArg.optional() }
+}, run(async ({ text, company: c }) => (await orbit.call("GET", `/orgs/${await orgOf(c)}/search?q=${encodeURIComponent(text)}`)).results));
+server.registerTool("rewrite_post_part", {
+  title: "Rewrite part of a post",
+  annotations: WRITE,
+  description: "Orbit's AI writes a new hook, caption, call to action or hashtags for a post (or translates it), then saves it. An approved post goes back to draft.",
+  inputSchema: { postId: external_exports.string().uuid(), part: external_exports.enum(["hook", "caption", "cta", "hashtags"]), instruction: external_exports.string().max(500).optional(), translateTo: external_exports.string().max(40).optional() }
+}, run(async ({ postId, part, instruction, translateTo }) => {
+  const orgId = await postOrg(postId);
+  const r = await orbit.call("POST", `/orgs/${orgId}/posts/${postId}/regenerate`, { section: part, instruction, language: translateTo });
+  const saved = await orbit.call("PATCH", `/orgs/${orgId}/posts/${postId}`, { [part]: r.value, ...translateTo ? { language: translateTo } : {} });
+  return { ...brief(saved.post), [part]: r.value };
+}));
+server.registerTool("copy_post", {
+  title: "Copy a post",
+  annotations: WRITE,
+  description: "Copies a post to other platforms, or repeats it every day, week or month. Copies start as drafts.",
+  inputSchema: { postId: external_exports.string().uuid(), platforms: external_exports.array(platform).max(10).optional(), repeat: external_exports.object({ every: external_exports.enum(["day", "week", "month"]), times: external_exports.number().int().min(1).max(52) }).optional() }
+}, run(async ({ postId, ...b }) => orbit.call("POST", `/orgs/${await postOrg(postId)}/posts/${postId}/duplicate`, b)));
+server.registerTool("move_posts", {
+  title: "Move posts in the calendar",
+  annotations: WRITE,
+  description: "Moves the planned date of posts by a number of days. Moving a scheduled post needs scheduling rights.",
+  inputSchema: { postIds: external_exports.array(external_exports.string().uuid()).min(1).max(100), days: external_exports.number().int().min(-60).max(60) }
+}, run(async ({ postIds, days }) => orbit.call("POST", `/orgs/${await postOrg(postIds[0])}/posts/bulk`, { ids: postIds, shiftDays: days })));
+server.registerTool("edit_image", {
+  title: "Edit a picture",
+  annotations: WRITE,
+  description: "Edits a picture from the media library and saves a new copy: crop (fractions 0-1), resize, rotate, flip, brightness, contrast, saturation, blur, sharpen, grayscale, remove a plain background.",
+  inputSchema: {
+    company: companyArg,
+    mediaId: external_exports.string().uuid(),
+    crop: external_exports.object({ x: external_exports.number().min(0).max(1), y: external_exports.number().min(0).max(1), w: external_exports.number().min(0.02).max(1), h: external_exports.number().min(0.02).max(1) }).optional(),
+    resize: external_exports.object({ width: external_exports.number().int().min(16).max(4096), height: external_exports.number().int().min(16).max(4096) }).optional(),
+    rotate: external_exports.number().min(-360).max(360).optional(),
+    flip: external_exports.boolean().optional(),
+    brightness: external_exports.number().min(0.2).max(2).optional(),
+    contrast: external_exports.number().min(0.5).max(1.8).optional(),
+    saturation: external_exports.number().min(0).max(2).optional(),
+    blur: external_exports.number().min(0.3).max(40).optional(),
+    sharpen: external_exports.boolean().optional(),
+    grayscale: external_exports.boolean().optional(),
+    removeBackground: external_exports.boolean().optional()
+  }
+}, run(async ({ company: c, mediaId, removeBackground, ...b }) => {
+  const co = await company(c);
+  const r = await orbit.call("POST", `/orgs/${co.orgId}/workspaces/${co.id}/images/${mediaId}/edit`, { ...b, ...removeBackground ? { removeBackground: {} } : {} });
+  return { mediaId: r.asset?.id, file: r.asset?.filename };
+}));
+server.registerTool("add_company_fact", {
+  title: "Save a company fact",
+  annotations: WRITE,
+  description: "Saves a fact the person told you (service, price, policy, contact, FAQ) to the company's knowledge. A person marks it as checked in Orbit before the AI relies on it.",
+  inputSchema: { company: companyArg, kind: external_exports.enum(["fact", "service", "product", "price", "faq", "policy", "location", "contact", "other"]), title: external_exports.string().min(1).max(200), text: external_exports.string().min(1).max(1e4) }
+}, run(async ({ company: c, kind, title, text }) => {
+  const co = await company(c);
+  return orbit.call("POST", `/orgs/${co.orgId}/workspaces/${co.id}/kb`, { kind, title, content: text });
+}));
+server.registerTool("add_news_source", {
+  title: "Add a trends or news source",
+  annotations: WRITE,
+  description: "Adds Google Trends for a country (two-letter code), a Google News search topic, or any public RSS feed to a company. Orbit checks it every half hour.",
+  inputSchema: { company: companyArg, trendsCountry: external_exports.string().length(2).optional(), newsTopic: external_exports.string().min(2).max(80).optional(), feedUrl: external_exports.string().url().optional() }
+}, run(async ({ company: c, trendsCountry, newsTopic, feedUrl }) => {
+  const co = await company(c);
+  const body = trendsCountry ? { kind: "trends", geo: trendsCountry.toUpperCase() } : newsTopic ? { kind: "news", name: `Google News: ${newsTopic}`, url: `https://news.google.com/rss/search?q=${encodeURIComponent(newsTopic)}&hl=en-US&gl=US&ceid=US:en` } : feedUrl ? { kind: "news", url: feedUrl } : null;
+  if (!body) throw new Error("Give a country, a news topic or a feed address.");
+  const r = await orbit.call("POST", `/orgs/${co.orgId}/workspaces/${co.id}/feeds`, body);
+  return { source: r.feed.name, storiesFound: r.added };
+}));
+var PAGES = {
+  overview: "/overview",
+  content: "/content",
+  calendar: "/calendar",
+  approvals: "/approvals",
+  queue: "/queue",
+  generate: "/generate",
+  carousels: "/carousels",
+  images: "/images",
+  media: "/media",
+  trends: "/trends",
+  news: "/trends?tab=news",
+  analytics: "/analytics",
+  brand: "/brand",
+  companies: "/companies",
+  accounts: "/accounts",
+  "api-management": "/api-management",
+  team: "/team",
+  activity: "/activity",
+  settings: "/settings"
+};
+server.registerTool("open_page", {
+  title: "Open a page in Orbit",
+  annotations: READ,
+  description: "Shows the person a page in Orbit: a post, a carousel, the calendar, approvals and so on. Use it after you make something, or when the person must do a step themselves (approving, keys, accounts, team).",
+  inputSchema: { page: external_exports.enum(Object.keys(PAGES)), postId: external_exports.string().uuid().optional(), carouselId: external_exports.string().uuid().optional(), company: companyArg.optional() }
+}, run(async ({ page, postId, carouselId }) => {
+  const path = postId ? `/${page === "approvals" ? "approvals" : "content"}?post=${postId}` : carouselId ? `/carousels/${carouselId}` : PAGES[page];
+  return { opened: `${BASE}${path}` };
+}));
+server.registerTool("ask_to_confirm", {
+  title: "Ask the person to approve, schedule or verify",
+  annotations: READ,
+  description: "You cannot approve, schedule or verify posts. This shows the person a button to do it themselves, with your short reason. Use it when they ask for one of these.",
+  inputSchema: { postId: external_exports.string().uuid(), action: external_exports.enum(["approve", "schedule", "verify"]), scheduledAt: external_exports.string().datetime({ offset: true }).optional(), reason: external_exports.string().max(300) }
+}, run(async ({ postId, action }) => {
+  await postOrg(postId);
+  return `A ${action} button is shown to the person. They decide; do not say it is done.`;
+}));
 await server.connect(new StdioServerTransport());

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { Fragment, type ReactNode } from 'react';
 import { Check, Loader2, MessageSquarePlus, RefreshCw, Send, Sparkles, X, XCircle } from 'lucide-react';
 import { Alert, Button, IconButton, Textarea, cn } from '@/components/ui';
@@ -12,16 +13,25 @@ type Item =
   | { kind: 'you'; text: string }
   | { kind: 'claude'; text: string }
   | { kind: 'tool'; id: string; name: string; state: 'busy' | 'ok' | 'failed' }
-  | { kind: 'note'; text: string; error?: boolean };
+  | { kind: 'note'; text: string; error?: boolean }
+  | { kind: 'confirm'; id: string; postId: string; action: 'approve' | 'schedule' | 'verify'; scheduledAt?: string; reason: string; state: 'open' | 'busy' | 'done' | 'no'; result?: string };
 
 const LABEL: Record<string, string> = {
   list_companies: 'Looking at your companies', get_company: 'Reading the company profile', list_posts: 'Looking at posts', get_post: 'Reading a post',
   create_post: 'Writing a draft', update_post: 'Editing a post', change_post_status: 'Changing a post status', comment_on_post: 'Adding a comment',
   start_campaign: 'Starting a campaign', get_campaign: 'Checking the campaign', make_carousel: 'Making a carousel', make_image: 'Making a picture',
   find_free_images: 'Searching free pictures', import_free_image: 'Saving a free picture', list_media: 'Looking at media', upload_media: 'Uploading a file',
-  list_trends_and_news: 'Reading trends and news', draft_from_story: 'Drafting from a story',
+  list_trends_and_news: 'Reading trends and news', draft_from_story: 'Drafting from a story', dashboard: 'Reading the dashboard', notifications: 'Reading notifications', list_campaigns: 'Looking at campaigns',
+  search_orbit: 'Searching Orbit', rewrite_post_part: 'Rewriting with AI', copy_post: 'Copying a post', move_posts: 'Moving posts in the calendar', edit_image: 'Editing a picture',
+  add_company_fact: 'Saving a company fact', add_news_source: 'Adding a news source', open_page: 'Opening a page', ask_to_confirm: 'Asking you to confirm',
 };
 const KEY = 'orbit-claude-session';
+const PAGES: Record<string, string> = {
+  overview: '/overview', content: '/content', calendar: '/calendar', approvals: '/approvals', queue: '/queue', generate: '/generate', carousels: '/carousels', images: '/images',
+  media: '/media', trends: '/trends', news: '/trends?tab=news', analytics: '/analytics', brand: '/brand', companies: '/companies', accounts: '/accounts',
+  'api-management': '/api-management', team: '/team', activity: '/activity', settings: '/settings',
+};
+const ACTION_LABEL = { approve: 'Approve', schedule: 'Schedule', verify: 'Mark source as checked' } as const;
 
 /** Answers come as simple Markdown. Bold, code and headings are shown as text styles; nothing is run as HTML. */
 function inline(line: string): ReactNode[] {
@@ -40,7 +50,8 @@ function Rich({ text }: { text: string }) {
 
 /** The Claude panel: chat with the Claude Code on this PC, which works in Orbit with Orbit's own tools. */
 export function ClaudePanel({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { orgId, companyId, company } = useSession();
+  const { orgId, companyId, company, companies, setCompanyId, can } = useSession();
+  const router = useRouter();
   const [status, setStatus] = useState<Status | null>(null);
   const [items, setItems] = useState<Item[]>([]);
   const [text, setText] = useState('');
@@ -90,6 +101,14 @@ export function ClaudePanel({ open, onClose }: { open: boolean; onClose: () => v
           if (e.type === 'text') add({ kind: 'claude', text: e.text });
           if (e.type === 'note') add({ kind: 'note', text: e.text });
           if (e.type === 'tool') add({ kind: 'tool', id: e.id, name: e.name, state: 'busy' });
+          if (e.type === 'tool' && e.name === 'open_page' && e.input) {
+            const inp = e.input as { page: string; postId?: string; carouselId?: string; company?: string };
+            const target = inp.company ? companies.find((c) => c.id === inp.company || c.name.toLowerCase().includes(inp.company!.toLowerCase())) : undefined;
+            if (target && target.id !== companyId) setCompanyId(target.id);
+            const path = inp.postId ? `/${inp.page === 'approvals' ? 'approvals' : 'content'}?post=${inp.postId}` : inp.carouselId ? `/carousels/${inp.carouselId}` : PAGES[inp.page];
+            if (path) router.push(path);
+          }
+          if (e.type === 'tool' && e.name === 'ask_to_confirm' && e.input) add({ kind: 'confirm', id: e.id, ...e.input, reason: e.input.reason ?? '', state: 'open' });
           if (e.type === 'tool_done') setItems((x) => x.map((it) => (it.kind === 'tool' && it.id === e.id ? { ...it, state: e.ok ? 'ok' : 'failed' } : it)));
           if (e.type === 'done' && e.error) add({ kind: 'note', text: e.error, error: true });
         }
@@ -100,6 +119,16 @@ export function ClaudePanel({ open, onClose }: { open: boolean; onClose: () => v
       setItems((x) => x.map((it) => (it.kind === 'tool' && it.state === 'busy' ? { ...it, state: 'failed' } : it)));
       setBusy(false); stop.current = null;
     }
+  };
+  const decide = async (it: Extract<Item, { kind: 'confirm' }>, yes: boolean) => {
+    const set = (patch: Partial<typeof it>) => setItems((x) => x.map((y) => (y.kind === 'confirm' && y.id === it.id ? { ...y, ...patch } : y)));
+    if (!yes) { set({ state: 'no', result: 'Not done.' }); return; }
+    set({ state: 'busy' });
+    try {
+      if (it.action === 'verify') await api(`/orgs/${orgId}/posts/${it.postId}/verify`, { body: { note: it.reason || 'Checked from the Orbit AI Assistant' } });
+      else await api(`/orgs/${orgId}/posts/${it.postId}/transition`, { body: { to: it.action === 'approve' ? 'approved' : 'scheduled', ...(it.scheduledAt ? { scheduledAt: it.scheduledAt } : {}) } });
+      set({ state: 'done', result: it.action === 'approve' ? 'Approved by you.' : it.action === 'schedule' ? 'Scheduled by you.' : 'Marked as checked by you.' });
+    } catch (e) { set({ state: 'open', result: (e as Error).message }); }
   };
   const fresh = () => { setItems([]); setSession(null); sessionStorage.removeItem(KEY); };
 
@@ -133,6 +162,19 @@ export function ClaudePanel({ open, onClose }: { open: boolean; onClose: () => v
                     {it.state === 'busy' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : it.state === 'ok' ? <Check className="h-3.5 w-3.5 text-green-600" /> : <XCircle className="h-3.5 w-3.5 text-red-600" />}
                     {LABEL[it.name] ?? it.name}
                   </p>
+                ) : it.kind === 'confirm' ? (
+                  <div key={i} className="rounded-xl border border-amber-300 bg-amber-50 p-3 dark:border-amber-700 dark:bg-amber-950/40">
+                    <p className="font-medium">{ACTION_LABEL[it.action]} this post?{it.scheduledAt ? ` (${new Date(it.scheduledAt).toLocaleString()})` : ''}</p>
+                    {it.reason && <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">{it.reason}</p>}
+                    {it.result && <p className="mt-1 text-xs">{it.result}</p>}
+                    {(it.state === 'open' || it.state === 'busy') && (
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        <Button size="sm" loading={it.state === 'busy'} disabled={!can(it.action === 'verify' ? 'content.verify' : it.action === 'approve' ? 'content.approve' : 'content.schedule')} onClick={() => void decide(it, true)}>{ACTION_LABEL[it.action]}</Button>
+                        <Button size="sm" variant="ghost" disabled={it.state === 'busy'} onClick={() => void decide(it, false)}>Not now</Button>
+                        <Button size="sm" variant="ghost" onClick={() => router.push(`/content?post=${it.postId}`)}>Open the post</Button>
+                      </div>
+                    )}
+                  </div>
                 ) : <p key={i} className={cn('text-xs', it.error ? 'text-red-600 dark:text-red-400' : 'text-zinc-500')}>{it.text}</p>
           ))}
         {busy && <p className="flex items-center gap-2 text-xs text-zinc-500"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Working…</p>}

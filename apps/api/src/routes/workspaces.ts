@@ -214,7 +214,7 @@ export async function workspaceRoutes(app: FastifyInstance) {
   app.post('/orgs/:orgId/workspaces/:wsId/kb', async (req) => {
     const ctx = await orgAccess(req, (req.params as any).orgId, 'kb.write');
     const body = kbBody.parse(req.body);
-    if (body.verified && !ctx.can('kb.verify')) throw forbidden('You cannot mark knowledge as verified');
+    if (body.verified && (!ctx.can('kb.verify') || ctx.user.tokenId)) throw forbidden('Only a person can mark knowledge as checked');
     const item = await tenant(ctx, async (db) => {
       const ws = await getWorkspace(db, (req.params as any).wsId);
       const r = await db.query(
@@ -231,7 +231,7 @@ export async function workspaceRoutes(app: FastifyInstance) {
   app.patch('/orgs/:orgId/workspaces/:wsId/kb/:itemId', async (req) => {
     const ctx = await orgAccess(req, (req.params as any).orgId, 'kb.write');
     const body = kbBody.partial().extend({ status: z.enum(['active', 'archived']).optional() }).parse(req.body);
-    if (body.verified !== undefined && !ctx.can('kb.verify')) throw forbidden('You cannot change verification');
+    if (body.verified !== undefined && (!ctx.can('kb.verify') || ctx.user.tokenId)) throw forbidden('Only a person can change whether knowledge is checked');
     const item = await tenant(ctx, async (db) => {
       const ws = await getWorkspace(db, (req.params as any).wsId);
       const id = parseUuid((req.params as any).itemId, 'Knowledge item');

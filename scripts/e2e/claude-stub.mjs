@@ -31,9 +31,16 @@ const system = opt('--append-system-prompt') ?? '';
 const companyName = system.match(/company "([^"]+)"/)?.[1];
 let reply;
 if (/approve/i.test(message)) {
-  const posts = (await call('list_posts', { company: companyName, limit: 1 })).data;
+  const posts = (await call('list_posts', { company: companyName, search: message.replace(/approve/i, '').trim(), limit: 1 })).data;
   const r = await call('change_post_status', { postId: posts[0].id, to: 'approved' });
-  reply = r.error ? 'Main approve nahi kar sakta. Yeh aap Orbit mein khud karein.' : 'Approved.';
+  if (!r.error) throw new Error('A token must never approve');
+  await call('change_post_status', { postId: posts[0].id, to: 'pending_approval' });
+  await call('ask_to_confirm', { postId: posts[0].id, action: 'approve', reason: 'It is ready and has no flags.' });
+  reply = 'Approve ka button aap ko dikha diya hai. Faisla aap ka hai.';
+} else if (/calendar/i.test(message)) {
+  const d = await call('dashboard', { company: companyName, days: 30 });
+  await call('open_page', { page: 'calendar' });
+  reply = `Calendar khol diya. Is mahine ${d.data.totals?.created ?? 0} post bane.`;
 } else {
   const r = await call('create_post', { company: companyName, platform: 'linkedin', title: message.slice(0, 80), caption: 'Check coverage before every visit.' });
   reply = `Draft bana diya: ${r.data.title} (${r.data.status}).\n**Next:** review it in Orbit.`;

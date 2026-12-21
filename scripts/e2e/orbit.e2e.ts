@@ -316,9 +316,15 @@ test('the Claude panel inside Orbit writes a draft with Claude Code on this PC, 
   await expect(panel.getByText('Writing a draft')).toBeVisible();
   await expect(panel.getByText(`Draft bana diya: Panel draft ${stamp} (draft).`)).toBeVisible({ timeout: 60_000 });
   await expect(panel.locator('strong', { hasText: 'Next:' })).toBeVisible(); // Markdown bold is shown as bold, not as stars
-  await box.fill('approve it');
+  await box.fill(`approve Panel draft ${stamp}`);
   await box.press('Enter');
-  await expect(panel.getByText('Main approve nahi kar sakta. Yeh aap Orbit mein khud karein.')).toBeVisible({ timeout: 60_000 });
+  await expect(panel.getByText('Approve ka button aap ko dikha diya hai. Faisla aap ka hai.')).toBeVisible({ timeout: 60_000 });
+  await panel.getByRole('button', { name: 'Approve', exact: true }).click(); // the person decides, with their own sign-in
+  await expect(panel.getByText('Approved by you.')).toBeVisible();
+  await box.fill('calendar dikhao');
+  await box.press('Enter');
+  await expect(page).toHaveURL(/\/calendar/, { timeout: 60_000 });
+  await expect(panel.getByText(/Calendar khol diya/)).toBeVisible();
   await page.screenshot({ path: `${shots}flow-claude-panel.png` });
   await page.goto('/content');
   await expect(page.getByText(`Panel draft ${stamp}`).first()).toBeVisible();
@@ -327,12 +333,13 @@ test('the Claude panel inside Orbit writes a draft with Claude Code on this PC, 
 test('Claude connects through the Orbit plugin and writes drafts, but cannot approve', async ({ app: page }) => {
   test.setTimeout(240_000);
   await page.goto('/settings?tab=claude');
+  await page.getByLabel('Name').fill(`Claude ${stamp}`);
   await page.getByRole('button', { name: 'Make token' }).click();
   const command = await page.getByText(/^setx ORBIT_TOKEN/).textContent();
   const token = command!.match(/orb_[A-Za-z0-9_-]+/)![0];
   await page.screenshot({ path: `${shots}flow-claude-token.png` });
   await page.getByRole('button', { name: 'I saved it' }).click();
-  await expect(page.getByText('Claude on this PC')).toBeVisible();
+  await expect(page.getByText(`Claude ${stamp}`)).toBeVisible();
   await expect(page.getByText(token)).toHaveCount(0);
 
   // The same bundled server the plugin ships, started the way Claude starts it.
@@ -370,9 +377,9 @@ test('Claude connects through the Orbit plugin and writes drafts, but cannot app
 
   // The person still approves it in Orbit, and can take Claude's access away.
   await page.goto('/settings?tab=claude');
-  await page.getByRole('button', { name: 'Remove Claude on this PC' }).first().click();
+  await page.getByRole('button', { name: `Remove Claude ${stamp}` }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click();
-  await expect(page.getByText('None yet.')).toBeVisible();
+  await expect(page.getByText(`Claude ${stamp}`)).toHaveCount(0);
   const r = await page.request.fetch('/api/orgs', { headers: { authorization: `Bearer ${token}` } });
   expect(r.status()).toBe(401);
 });

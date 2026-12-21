@@ -136,7 +136,7 @@ function stream(reply: FastifyReply, child: ChildProcess, finish: () => Promise<
     } else if (m.type === 'assistant') {
       for (const c of m.message?.content ?? []) {
         if (c.type === 'text' && c.text?.trim() && m.message?.model !== '<synthetic>') send({ type: 'text', text: c.text });
-        if (c.type === 'tool_use') { const name = String(c.name ?? '').replace(/^mcp__orbit__/, ''); tools.set(c.id, name); send({ type: 'tool', id: c.id, name }); }
+        if (c.type === 'tool_use') { const name = String(c.name ?? '').replace(/^mcp__orbit__/, ''); tools.set(c.id, name); send({ type: 'tool', id: c.id, name, ...(PANEL_TOOLS.includes(name) ? { input: c.input } : {}) }); }
       }
     } else if (m.type === 'user') {
       for (const c of m.message?.content ?? []) if (c.type === 'tool_result') send({ type: 'tool_done', id: c.tool_use_id, name: tools.get(c.tool_use_id) ?? '', ok: !c.is_error });
@@ -156,5 +156,8 @@ function stream(reply: FastifyReply, child: ChildProcess, finish: () => Promise<
   child.on('error', () => void close('Claude Code could not start on this PC.'));
   child.on('exit', () => void close());
 }
+
+/** Tools the panel acts on itself: it opens the page, or shows the person a button to approve, schedule or verify. */
+const PANEL_TOOLS = ['open_page', 'ask_to_confirm'];
 
 const cleanError = (s: string) => /authenticate|log ?in|time limit/i.test(s) ? 'Claude Code is not signed in. Open PowerShell and run: claude auth login' : s.slice(0, 300);
