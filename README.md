@@ -21,10 +21,10 @@ On another PC: see "On another PC" in [INSTALLATION.md](INSTALLATION.md).
 Orbit does not post to social accounts by itself yet. [FEATURE_CHECKLIST.md](FEATURE_CHECKLIST.md) lists every feature and its real state.
 
 ## Documents
-- [CLAUDE_SETUP_PROMPT.md](CLAUDE_SETUP_PROMPT.md): a prompt to give Claude Code on a new PC so it sets Orbit up
 | Document | What it covers |
 |---|---|
 | [INSTALLATION.md](INSTALLATION.md) | Windows setup, backup and restore |
+| [CLAUDE_SETUP_PROMPT.md](CLAUDE_SETUP_PROMPT.md) | A prompt to give Claude Code on a new PC so it sets Orbit up |
 | [VPS_DEPLOYMENT.md](VPS_DEPLOYMENT.md) | Running on a Linux server |
 | [PROJECT_STATUS.md](PROJECT_STATUS.md) | What is built and how it was checked |
 | [KNOWN_ISSUES.md](KNOWN_ISSUES.md), [NEXT_STEPS.md](NEXT_STEPS.md) | Open problems and planned work |
