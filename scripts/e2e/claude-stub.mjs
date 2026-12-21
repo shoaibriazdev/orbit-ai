@@ -36,7 +36,7 @@ if (/approve/i.test(message)) {
   reply = r.error ? 'Main approve nahi kar sakta. Yeh aap Orbit mein khud karein.' : 'Approved.';
 } else {
   const r = await call('create_post', { company: companyName, platform: 'linkedin', title: message.slice(0, 80), caption: 'Check coverage before every visit.' });
-  reply = `Draft bana diya: ${r.data.title} (${r.data.status}).`;
+  reply = `Draft bana diya: ${r.data.title} (${r.data.status}).\n**Next:** review it in Orbit.`;
 }
 out({ type: 'assistant', session_id: session, message: { model: 'stub', content: [{ type: 'text', text: reply }] } });
 out({ type: 'result', subtype: 'success', is_error: false, result: reply, session_id: session });

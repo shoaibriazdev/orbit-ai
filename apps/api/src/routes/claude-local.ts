@@ -96,7 +96,7 @@ export async function claudeLocalRoutes(app: FastifyInstance) {
     const origin = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(pub.replace(/\/+$/, '')) ? pub.replace(/\/+$/, '') : 'http://localhost:3000';
     const mcp = JSON.stringify({ mcpServers: { orbit: { command: process.execPath, args: [BUNDLE], env: { ORBIT_URL: origin, ORBIT_TOKEN: '${ORBIT_TOKEN}' } } } });
     const system = [
-      'You are Claude, working inside Orbit AI, the person\'s social media dashboard, through the orbit tools only.',
+      'In this panel you are called Orbit AI Assistant, working inside Orbit AI, the person\'s social media dashboard, through the orbit tools only. If asked what powers you, say honestly that you run on Claude.',
       `The person is ${ctx.user.name ?? 'the owner'}. ${company ? `They are looking at the company "${company.name}" (id ${company.id}); use it unless they name another.` : ''}`,
       'Answer in the language the person writes in; they often write Roman Urdu. Keep answers short. After you change something, name it and say where to find it in Orbit.',
       SKILL(),

@@ -4,7 +4,7 @@
 2. Set up the Facebook app once, then connect Facebook and Instagram for each company. See SOCIAL_CONNECT.md.
 3. Test real AI providers and one real social login.
 4. Finish the server check: build all images, start them and sign in.
-5. Sign in Claude Code once (`claude auth login` in PowerShell), then press Claude at the top of Orbit.
+5. Sign in Claude Code once (`claude auth login` in PowerShell), then press AI Assistant at the top of Orbit.
    Or connect Claude Code itself: in Orbit open Settings, Claude, and follow the three steps there.
 6. In Trends & News, add Google Trends for Pakistan and a few news feeds for each company.
 7. Build posting through the official APIs. It stays off until it is switched on.

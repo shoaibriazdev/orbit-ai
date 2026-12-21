@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Check, Loader2, MessageSquarePlus, RefreshCw, Send, X, XCircle } from 'lucide-react';
+import { Fragment, type ReactNode } from 'react';
+import { Check, Loader2, MessageSquarePlus, RefreshCw, Send, Sparkles, X, XCircle } from 'lucide-react';
 import { Alert, Button, IconButton, Textarea, cn } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
@@ -21,6 +22,21 @@ const LABEL: Record<string, string> = {
   list_trends_and_news: 'Reading trends and news', draft_from_story: 'Drafting from a story',
 };
 const KEY = 'orbit-claude-session';
+
+/** Answers come as simple Markdown. Bold, code and headings are shown as text styles; nothing is run as HTML. */
+function inline(line: string): ReactNode[] {
+  return line.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).map((part, i) =>
+    part.startsWith('**') && part.endsWith('**') && part.length > 4 ? <strong key={i}>{part.slice(2, -2)}</strong>
+      : part.startsWith('`') && part.endsWith('`') && part.length > 2 ? <code key={i} className="rounded bg-zinc-200 px-1 text-[0.9em] dark:bg-ink-700">{part.slice(1, -1)}</code>
+        : <Fragment key={i}>{part}</Fragment>);
+}
+function Rich({ text }: { text: string }) {
+  return <>{text.split('\n').map((l, i) => {
+    const h = /^#{1,4}\s+(.*)$/.exec(l);
+    const bullet = /^\s*[-*]\s+(.*)$/.exec(l);
+    return <Fragment key={i}>{i > 0 && '\n'}{h ? <strong>{inline(h[1])}</strong> : bullet ? <>{'• '}{inline(bullet[1])}</> : inline(l)}</Fragment>;
+  })}</>;
+}
 
 /** The Claude panel: chat with the Claude Code on this PC, which works in Orbit with Orbit's own tools. */
 export function ClaudePanel({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -89,29 +105,29 @@ export function ClaudePanel({ open, onClose }: { open: boolean; onClose: () => v
 
   if (!open) return null;
   return (
-    <aside aria-label="Claude" className="fixed inset-y-0 right-0 z-40 flex w-full max-w-md flex-col border-l border-zinc-200 bg-white shadow-pop dark:border-ink-700 dark:bg-ink-900">
+    <aside aria-label="Orbit AI Assistant" className="fixed inset-y-0 right-0 z-40 flex w-full max-w-md flex-col border-l border-zinc-200 bg-white shadow-pop dark:border-ink-700 dark:bg-ink-900">
       <div className="flex h-16 shrink-0 items-center gap-2 border-b border-zinc-200 px-4 dark:border-ink-700">
-        <h2 className="flex-1 font-semibold">Claude</h2>
+        <h2 className="flex flex-1 items-center gap-2 font-semibold"><Sparkles className="h-4 w-4 text-brand-600" /> Orbit AI Assistant</h2>
         <IconButton label="New chat" onClick={fresh} disabled={busy}><MessageSquarePlus /></IconButton>
-        <IconButton label="Close Claude" onClick={onClose}><X /></IconButton>
+        <IconButton label="Close the assistant" onClick={onClose}><X /></IconButton>
       </div>
       <div className="scroll-thin min-h-0 flex-1 space-y-3 overflow-y-auto p-4 text-sm">
-        {!status ? <p className="flex items-center gap-2 text-zinc-500"><Loader2 className="h-4 w-4 animate-spin" /> Looking for Claude Code on this PC…</p>
+        {!status ? <p className="flex items-center gap-2 text-zinc-500"><Loader2 className="h-4 w-4 animate-spin" /> Starting the assistant…</p>
           : !status.available ? (
-            <Alert tone="amber" title={status.ownerOnly ? 'Only for the owner' : status.installed ? 'Sign in to Claude Code' : 'Claude is not available here'}
+            <Alert tone="amber" title={status.ownerOnly ? 'Only for the owner' : status.installed ? 'Sign in to Claude Code' : 'The assistant is not available here'}
               action={!status.ownerOnly && <Button size="sm" variant="secondary" onClick={() => void check()}><RefreshCw className="h-3.5 w-3.5" /> Check again</Button>}>
               <p>{status.reason}</p>
               {status.installed && !status.loggedIn && <p className="mt-2">It opens your browser once. Sign in with your Claude account, then press Check again. No API key is needed.</p>}
             </Alert>
           ) : items.length === 0 ? (
             <div className="space-y-2 text-zinc-600 dark:text-zinc-400">
-              <p>Tell Claude what to do{company ? ` for ${company.name}` : ''}. It uses your own Claude plan and works in Orbit with Orbit's tools.</p>
+              <p>Tell the assistant what to do{company ? ` for ${company.name}` : ''}. It works in Orbit with Orbit's own tools.</p>
               <p>For example: “Is hafte ke liye 3 LinkedIn post ke draft bana do” or “Aaj ke trends se ek post likho”.</p>
-              <p className="text-xs">Claude can write and edit drafts, but approving, scheduling and publishing stay with you.</p>
+              <p className="text-xs">It can write and edit drafts, but approving, scheduling and publishing stay with you. It runs on Claude Code on this PC, with your own Claude plan.</p>
             </div>
           ) : items.map((it, i) => (
             it.kind === 'you' ? <p key={i} className="ml-8 whitespace-pre-wrap rounded-xl bg-brand-600 px-3 py-2 text-white">{it.text}</p>
-              : it.kind === 'claude' ? <p key={i} className="mr-4 whitespace-pre-wrap rounded-xl bg-zinc-100 px-3 py-2 dark:bg-ink-800">{it.text}</p>
+              : it.kind === 'claude' ? <p key={i} className="mr-4 whitespace-pre-wrap rounded-xl bg-zinc-100 px-3 py-2 dark:bg-ink-800"><Rich text={it.text} /></p>
                 : it.kind === 'tool' ? (
                   <p key={i} className="flex items-center gap-2 text-xs text-zinc-500">
                     {it.state === 'busy' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : it.state === 'ok' ? <Check className="h-3.5 w-3.5 text-green-600" /> : <XCircle className="h-3.5 w-3.5 text-red-600" />}
@@ -119,12 +135,12 @@ export function ClaudePanel({ open, onClose }: { open: boolean; onClose: () => v
                   </p>
                 ) : <p key={i} className={cn('text-xs', it.error ? 'text-red-600 dark:text-red-400' : 'text-zinc-500')}>{it.text}</p>
           ))}
-        {busy && <p className="flex items-center gap-2 text-xs text-zinc-500"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Claude is working…</p>}
+        {busy && <p className="flex items-center gap-2 text-xs text-zinc-500"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Working…</p>}
         <div ref={end} />
       </div>
       <form className="shrink-0 border-t border-zinc-200 p-3 dark:border-ink-700" onSubmit={(e) => { e.preventDefault(); void send(); }}>
-        <Textarea aria-label="Message to Claude" className="min-h-20" value={text} disabled={!status?.available} maxLength={4000}
-          placeholder={status?.available ? 'Message Claude' : ''} onChange={(e) => setText(e.target.value)}
+        <Textarea aria-label="Message to the assistant" className="min-h-20" value={text} disabled={!status?.available} maxLength={4000}
+          placeholder={status?.available ? 'Ask Orbit AI Assistant' : ''} onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(); } }} />
         <div className="mt-2 flex justify-end gap-2">
           {busy && <Button type="button" size="sm" variant="ghost" onClick={() => stop.current?.abort()}>Stop</Button>}

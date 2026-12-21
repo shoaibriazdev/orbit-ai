@@ -307,14 +307,15 @@ test('a news feed becomes a sourced draft written by AI, and Claude can read it'
 test('the Claude panel inside Orbit writes a draft with Claude Code on this PC, and cannot approve', async ({ app: page }) => {
   test.setTimeout(180_000);
   await choose(page, 'Healthrix');
-  await page.getByRole('button', { name: 'Claude', exact: true }).click();
-  const panel = page.getByRole('complementary', { name: 'Claude' });
-  const box = panel.getByRole('textbox', { name: 'Message to Claude' });
+  await page.getByRole('button', { name: 'Orbit AI Assistant' }).click();
+  const panel = page.getByRole('complementary', { name: 'Orbit AI Assistant' });
+  const box = panel.getByRole('textbox', { name: 'Message to the assistant' });
   await expect(box).toBeEnabled();
   await box.fill(`Panel draft ${stamp}`);
   await box.press('Enter');
   await expect(panel.getByText('Writing a draft')).toBeVisible();
   await expect(panel.getByText(`Draft bana diya: Panel draft ${stamp} (draft).`)).toBeVisible({ timeout: 60_000 });
+  await expect(panel.locator('strong', { hasText: 'Next:' })).toBeVisible(); // Markdown bold is shown as bold, not as stars
   await box.fill('approve it');
   await box.press('Enter');
   await expect(panel.getByText('Main approve nahi kar sakta. Yeh aap Orbit mein khud karein.')).toBeVisible({ timeout: 60_000 });

@@ -47,10 +47,10 @@ Developer checks: `npm run typecheck`, `npx vitest run`, and the browser tests d
 
 ## Claude inside Orbit (no API key)
 
-The owner sees a **Claude** button at the top of Orbit. It opens a chat panel, like the Claude extension in VS Code. It runs the Claude Code installed on this PC with your own Claude plan, and Claude works in Orbit with Orbit's tools only.
+The owner sees an **AI Assistant** button at the top of Orbit (the Orbit AI Assistant panel). It opens a chat panel, like the Claude extension in VS Code. It runs the Claude Code installed on this PC with your own Claude plan, and Claude works in Orbit with Orbit's tools only.
 
 1. Install Claude Code on this PC and sign in once: open PowerShell and run `claude auth login`.
-2. Start Orbit with `start.bat` and press **Claude**.
+2. Start Orbit with `start.bat` and press **AI Assistant**.
 
 It works only on the PC where Orbit runs, and only for the owner. Claude cannot approve, schedule or publish.
 

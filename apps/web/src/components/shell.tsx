@@ -226,7 +226,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <button type="button" onClick={() => setPalette(true)} aria-label="Search" className="flex h-9 items-center gap-2 rounded-lg px-2.5 text-sm text-zinc-500 hover:bg-zinc-100 md:border md:border-zinc-200 md:bg-white md:pr-1.5 dark:text-zinc-400 dark:hover:bg-ink-800 md:dark:border-ink-700 md:dark:bg-ink-900">
               <Search className="h-4 w-4" /><span className="hidden w-28 text-left md:inline">Search</span><kbd className="hidden rounded bg-zinc-100 px-1.5 py-0.5 font-sans text-[11px] md:inline dark:bg-ink-800">Ctrl K</kbd>
             </button>
-            {org?.role === 'owner' && <Button size="sm" variant="ai" aria-expanded={claude} onClick={() => setClaude(!claude)}><Sparkles className="h-3.5 w-3.5" /><span className="hidden sm:inline">Claude</span></Button>}
+            {org?.role === 'owner' && <Button size="sm" variant="ai" aria-label="Orbit AI Assistant" aria-expanded={claude} onClick={() => setClaude(!claude)}><Sparkles className="h-3.5 w-3.5" /><span className="hidden sm:inline">AI Assistant</span></Button>}
             <Notifications />
             <ThemeToggle />
             <Popover align="right" width="w-56"
