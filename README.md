@@ -21,6 +21,7 @@ On another PC: see "On another PC" in [INSTALLATION.md](INSTALLATION.md).
 Orbit does not post to social accounts by itself yet. [FEATURE_CHECKLIST.md](FEATURE_CHECKLIST.md) lists every feature and its real state.
 
 ## Documents
+- [CLAUDE_SETUP_PROMPT.md](CLAUDE_SETUP_PROMPT.md): a prompt to give Claude Code on a new PC so it sets Orbit up
 | Document | What it covers |
 |---|---|
 | [INSTALLATION.md](INSTALLATION.md) | Windows setup, backup and restore |
