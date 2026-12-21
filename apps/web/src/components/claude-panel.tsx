@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Fragment, type ReactNode } from 'react';
-import { Check, Loader2, MessageSquarePlus, RefreshCw, Send, Sparkles, X, XCircle } from 'lucide-react';
+import { Check, Film, Loader2, MessageSquarePlus, RefreshCw, Send, Sparkles, X, XCircle } from 'lucide-react';
+import { MediaPicker, type Asset } from './media-picker';
 import { Alert, Button, IconButton, Textarea, cn } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
@@ -23,7 +24,7 @@ const LABEL: Record<string, string> = {
   find_free_images: 'Searching free pictures', import_free_image: 'Saving a free picture', list_media: 'Looking at media', upload_media: 'Uploading a file',
   list_trends_and_news: 'Reading trends and news', draft_from_story: 'Drafting from a story', dashboard: 'Reading the dashboard', notifications: 'Reading notifications', list_campaigns: 'Looking at campaigns',
   search_orbit: 'Searching Orbit', rewrite_post_part: 'Rewriting with AI', copy_post: 'Copying a post', move_posts: 'Moving posts in the calendar', edit_image: 'Editing a picture',
-  add_company_fact: 'Saving a company fact', add_news_source: 'Adding a news source', open_page: 'Opening a page', remove_item: 'Removing to the archive', edit_video: 'Editing a video', make_shorts: 'Making short clips', transcribe_video: 'Listening to a video', make_voiceover: 'Making a voiceover',
+  add_company_fact: 'Saving a company fact', add_news_source: 'Adding a news source', open_page: 'Opening a page', remove_item: 'Removing to the archive', edit_video: 'Editing a video', look_at_video: 'Looking at the video', make_shorts: 'Making short clips', transcribe_video: 'Listening to a video', make_voiceover: 'Making a voiceover',
   list_voices: 'Checking voices', check_job: 'Checking the video job', list_automations: 'Looking at rules', create_automation: 'Making a rule', update_automation: 'Changing a rule', restore_item: 'Restoring from the archive', list_removed: 'Looking in the archive', ask_to_confirm: 'Asking you to confirm',
 };
 const KEY = 'orbit-claude-session';
@@ -59,6 +60,16 @@ export function ClaudePanel({ open, onClose }: { open: boolean; onClose: () => v
   const [busy, setBusy] = useState(false);
   const [session, setSession] = useState<string | null>(null);
   const end = useRef<HTMLDivElement>(null);
+  const [picker, setPicker] = useState(false);
+  const attach = (a: Asset) => {
+    setPicker(false);
+    setText((t) => `${t.trim() ? `${t.trim()}\n` : ''}[Attached ${a.kind}: ${a.filename}, mediaId ${a.id}]\n`);
+  };
+  useEffect(() => { // a page asked to open the assistant with a message ready
+    const fill = (e: Event) => { const t = (e as CustomEvent<{ text?: string }>).detail?.text; if (t) setText(t); };
+    window.addEventListener('orbit-assistant', fill);
+    return () => window.removeEventListener('orbit-assistant', fill);
+  }, []);
   const stop = useRef<AbortController | null>(null);
 
   const check = async () => {
@@ -153,6 +164,7 @@ export function ClaudePanel({ open, onClose }: { open: boolean; onClose: () => v
             <div className="space-y-2 text-zinc-600 dark:text-zinc-400">
               <p>Tell the assistant what to do{company ? ` for ${company.name}` : ''}. It works in Orbit with Orbit's own tools.</p>
               <p>For example: “Is hafte ke liye 3 LinkedIn post ke draft bana do” or “Aaj ke trends se ek post likho”.</p>
+              <p>For video: press <strong>Add video</strong>, choose or upload the raw video, and write how to edit it, for example “Reel bana do, umm aaa hata do, Urdu captions, shuru mein title”.</p>
               <p className="text-xs">It can write and edit drafts, but approving, scheduling and publishing stay with you. It runs on Claude Code on this PC, with your own Claude plan.</p>
             </div>
           ) : items.map((it, i) => (
@@ -186,10 +198,12 @@ export function ClaudePanel({ open, onClose }: { open: boolean; onClose: () => v
           placeholder={status?.available ? 'Ask Orbit AI Assistant' : ''} onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(); } }} />
         <div className="mt-2 flex justify-end gap-2">
+          {companyId && <Button type="button" size="sm" variant="ghost" className="mr-auto" disabled={!status?.available || busy} onClick={() => setPicker(true)}><Film className="h-3.5 w-3.5" /> Add video</Button>}
           {busy && <Button type="button" size="sm" variant="ghost" onClick={() => stop.current?.abort()}>Stop</Button>}
           <Button type="submit" size="sm" disabled={!status?.available || busy || !text.trim()}><Send className="h-3.5 w-3.5" /> Send</Button>
         </div>
       </form>
+      {companyId && <MediaPicker open={picker} onClose={() => setPicker(false)} workspaceId={companyId} kind="video" title="Choose or upload a video" onPick={attach} />}
     </aside>
   );
 }

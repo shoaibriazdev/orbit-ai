@@ -2,17 +2,18 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { Captions, Clapperboard, Scissors } from 'lucide-react';
+import { Captions, Clapperboard, Scissors, Sparkles } from 'lucide-react';
 import { type Asset } from '@/components/media-picker';
 import { ChooseMedia, JobProgress, LANGUAGES, RecentJobs, useJob, useStudioStatus, VideoResult, type Job } from '@/components/studio-bits';
-import { Alert, Button, Card, CardHeader, Empty, Field, Input, PageHeader, Segmented, Select, Skeleton, Switch, toastError } from '@/components/ui';
+import { Alert, Button, Card, CardHeader, Empty, Field, Input, PageHeader, Segmented, Select, Skeleton, Switch, Textarea, toastError } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
 
 type Frame = 'original' | '9:16' | '1:1' | '4:5' | '16:9';
 
 export default function VideoStudio() {
-  const { orgId, companyId, company, can } = useSession();
+  const { orgId, companyId, company, can, org } = useSession();
+  const [wish, setWish] = useState('');
   const status = useStudioStatus();
   const [video, setVideo] = useState<Asset | null>(null);
   const [frame, setFrame] = useState<Frame>('original');
@@ -101,6 +102,18 @@ export default function VideoStudio() {
           </div>
         </Card>
         <div className="space-y-6">
+          {org?.role === 'owner' && (
+            <Card>
+              <CardHeader title="Or tell the AI Assistant" description="Write how you want the video, in your own words. The assistant looks at it, plans the edit and makes it." />
+              <div className="px-5 pb-5">
+                <Textarea aria-label="How to edit the video" rows={4} maxLength={2000} value={wish} onChange={(e) => setWish(e.target.value)} placeholder="Reel bana do, pehle 5 second kaat do, umm aaa hata do, Urdu captions aur shuru mein title" />
+                <Button className="mt-3 w-full" variant="ai" disabled={!video || !wish.trim()} onClick={() => window.dispatchEvent(new CustomEvent('orbit-assistant', { detail: { text: `[Attached video: ${video!.filename}, mediaId ${video!.id}]\n${wish.trim()}` } }))}>
+                  <Sparkles className="h-4 w-4" /> Send to the AI Assistant
+                </Button>
+                {!video && <p className="mt-2 text-xs text-zinc-500">Choose a video first.</p>}
+              </div>
+            </Card>
+          )}
           <Card>
             <CardHeader title="3. Make it" description="A new file is saved in Media." />
             <div className="px-5 pb-5">

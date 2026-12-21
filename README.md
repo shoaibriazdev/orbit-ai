@@ -12,7 +12,8 @@ On another PC: see "On another PC" in [INSTALLATION.md](INSTALLATION.md).
 - AI campaigns and post writing, with approvals, a calendar and a publishing queue
 - Carousel Studio with PNG, JPG, ZIP, PDF, MP4 and project file exports
 - Image Studio and Media Library
-- Video Studio: cut, cut out pauses, captions from the speech, 9:16 / 1:1 / 4:5 / 16:9 shapes, title, logo, music, voiceover and fades. It runs on this PC with FFmpeg and Whisper, and the original file is never changed
+- Video Studio: cut many parts, cut out pauses and "um"/"uh" words, captions from the speech or your own lines, 9:16 / 1:1 / 4:5 / 16:9 shapes, zoom, rotate, colour looks, words on screen, title, end text, logo, music, voiceover, cleaner sound and fades. It runs on this PC with FFmpeg and Whisper, and the original file is never changed
+- Edit a video by asking: in the AI Assistant press **Add video**, choose or upload the raw video and write how you want it (for example "Reel bana do, umm aaa hata do, Urdu captions"). The assistant looks at the video, listens to it, plans the edit and makes it
 - Reels & Shorts: short vertical clips with big captions from a long video, at the moments Orbit finds or you choose
 - Voice Studio: voiceovers from a script with the computer voices on this PC (on this PC only English voices are installed; no voice cloning)
 - Automation Builder: rules like "every Monday at 9:00 write 3 LinkedIn drafts" or "when news about billing arrives, write a draft". Rules write drafts, ask for approval and notify people. They never approve, schedule or publish

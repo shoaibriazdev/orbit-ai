@@ -418,26 +418,67 @@ function slim(r: any) {
   };
 }
 
+const SPAN_IN = z.object({ start: z.number().min(0), end: z.number().positive() });
+const HEX = z.string().regex(/^#[0-9a-fA-F]{6}$/).describe('Colour like #FFFFFF');
+
+server.registerTool('look_at_video', {
+  title: 'Look at a video', annotations: READ,
+  description: 'Shows you a video: its length, size and whether it has sound, plus one picture made of labelled stills (the time is written on each). Use start and end to look closer at one part. Use it with transcribe_video before planning an edit.',
+  inputSchema: { company: companyArg, mediaId: z.string().uuid(), start: z.number().min(0).optional(), end: z.number().positive().optional(), pictures: z.number().int().min(2).max(24).default(12) },
+}, async ({ company: c, mediaId, start, end, pictures }) => {
+  try {
+    const co = await company(c);
+    const r = await orbit.call<any>('POST', `/orgs/${co.orgId}/workspaces/${co.id}/video/look`, { mediaId, start, end, pictures });
+    const { sheet, ...info } = r;
+    return { content: [{ type: 'text' as const, text: JSON.stringify(info, null, 2) }, { type: 'image' as const, data: sheet, mimeType: 'image/jpeg' }] };
+  } catch (e) { return fail(e); }
+});
+
 server.registerTool('edit_video', {
   title: 'Edit a video', annotations: WRITE,
-  description: 'Edits a video from the media library and saves a NEW video (the original is never changed): trim (seconds), cut out pauses, captions from the speech (language code like en or ur), shape (9:16 reel, 1:1, 4:5, 16:9) with crop or blurred sides, speed, a title at the start, a logo picture, background music or a voiceover (audio files from the library), mute, fade. Runs on this computer.',
+  description: [
+    'Edits a video from the media library the way the person asks, and saves a NEW video (the original is never changed). Runs on this computer.',
+    'Times in keep, cut and captionLines are seconds in the ORIGINAL video (take them from transcribe_video and look_at_video). Times in texts are seconds in the FINISHED video.',
+    'Options: keep (parts to keep, in order) or cut (parts to remove) or trimStart/trimEnd; cutPauses; removeFillers (um, uh...) and removeWords (any spoken words); captions from the speech, or captionLines you write yourself (for example an Urdu or English translation);',
+    'shape 9:16 / 1:1 / 4:5 / 16:9 with crop or blurred sides; zoom (1-3, with x/y focus 0-1); rotate; mirror; stabilize; speed; colour (brightness, contrast, saturation, look warm/cool/black-and-white/vivid/vintage); sharpen;',
+    'texts on screen with times, place, size and colour; a title at the start; endText at the end; logo picture; music and voiceover audio from the library; cleanSound (less hiss and hum); muteOriginal; fade.',
+  ].join(' '),
   inputSchema: {
     company: companyArg, mediaId: z.string().uuid().describe('The video to edit'),
+    keep: z.array(SPAN_IN).max(60).optional().describe('Parts of the original to keep, in order'),
+    cut: z.array(SPAN_IN).max(60).optional().describe('Parts of the original to remove'),
     trimStart: z.number().min(0).optional(), trimEnd: z.number().positive().optional(), cutPauses: z.boolean().default(false),
-    captions: z.boolean().default(false), captionLanguage: z.string().max(8).optional(), captionPlace: z.enum(['bottom', 'middle']).default('bottom'),
+    removeFillers: z.boolean().default(false), removeWords: z.array(z.string().min(1).max(40)).max(30).optional(),
+    captions: z.boolean().default(false), captionLanguage: z.string().max(8).optional().describe('Spoken language code, like en or ur'),
+    captionPlace: z.enum(['bottom', 'middle', 'top']).default('bottom'), captionSize: z.enum(['small', 'medium', 'large']).optional(), captionColor: HEX.optional(),
+    captionLines: z.array(z.object({ start: z.number().min(0), end: z.number().positive(), text: z.string().min(1).max(200) })).max(2000).optional().describe('Your own caption lines; turns captions on'),
+    texts: z.array(z.object({ text: z.string().min(1).max(200), start: z.number().min(0).default(0), end: z.number().positive().optional(), position: z.enum(['top', 'middle', 'bottom']).default('top'), size: z.enum(['small', 'medium', 'large']).default('medium'), color: HEX.default('#FFFFFF'), box: z.boolean().default(true) })).max(20).optional(),
     shape: z.enum(['original', '9:16', '1:1', '4:5', '16:9']).default('original'), fill: z.enum(['crop', 'blur']).default('crop'),
-    speed: z.number().min(0.5).max(2).default(1), title: z.string().max(120).optional(), logoMediaId: z.string().uuid().optional(),
+    zoom: z.number().min(1).max(3).optional(), zoomX: z.number().min(0).max(1).default(0.5), zoomY: z.number().min(0).max(1).default(0.5),
+    rotate: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]).default(0), mirror: z.boolean().default(false), stabilize: z.boolean().default(false),
+    speed: z.number().min(0.5).max(2).default(1),
+    brightness: z.number().min(-0.4).max(0.4).optional(), contrast: z.number().min(0.5).max(2).optional(), saturation: z.number().min(0).max(3).optional(),
+    look: z.enum(['none', 'warm', 'cool', 'black-and-white', 'vivid', 'vintage']).optional(), sharpen: z.boolean().default(false),
+    title: z.string().max(120).optional(), endText: z.string().max(120).optional(), logoMediaId: z.string().uuid().optional(),
     musicMediaId: z.string().uuid().optional(), musicVolume: z.number().min(0).max(1).default(0.15), voiceoverMediaId: z.string().uuid().optional(),
-    muteOriginal: z.boolean().default(false), fade: z.boolean().default(true), name: z.string().max(120).optional(),
+    cleanSound: z.boolean().default(false), volume: z.number().min(0).max(2).optional(), muteOriginal: z.boolean().default(false), fade: z.boolean().default(true), name: z.string().max(120).optional(),
   },
 }, run(async (a) => {
   const co = await company(a.company);
+  const captionsOn = a.captions || !!a.captionLines?.length;
+  const colour = [a.brightness, a.contrast, a.saturation, a.look].some((x) => x !== undefined);
   const body = {
-    mediaId: a.mediaId, trim: a.trimStart !== undefined || a.trimEnd !== undefined ? { start: a.trimStart ?? 0, ...(a.trimEnd ? { end: a.trimEnd } : {}) } : undefined,
-    cutSilences: a.cutPauses, captions: a.captions ? { language: a.captionLanguage, position: a.captionPlace, size: a.shape === '9:16' ? 'large' : 'medium' } : false,
-    frame: a.shape, fit: a.fill, speed: a.speed, title: a.title ? { text: a.title, seconds: 3 } : undefined, logo: a.logoMediaId ? { mediaId: a.logoMediaId } : undefined,
+    mediaId: a.mediaId, keep: a.keep?.length ? a.keep : undefined, cut: a.cut?.length ? a.cut : undefined,
+    trim: a.trimStart !== undefined || a.trimEnd !== undefined ? { start: a.trimStart ?? 0, ...(a.trimEnd ? { end: a.trimEnd } : {}) } : undefined,
+    cutSilences: a.cutPauses,
+    removeWords: a.removeFillers || a.removeWords?.length ? { fillers: a.removeFillers, words: a.removeWords ?? [], language: a.captionLanguage } : undefined,
+    captions: captionsOn ? { language: a.captionLanguage, position: a.captionPlace, size: a.captionSize ?? (a.shape === '9:16' ? 'large' : 'medium'), ...(a.captionColor ? { color: a.captionColor } : {}), lines: a.captionLines } : false,
+    texts: a.texts ?? [], frame: a.shape, fit: a.fill, speed: a.speed,
+    zoom: a.zoom && a.zoom > 1 ? { amount: a.zoom, x: a.zoomX, y: a.zoomY } : undefined, rotate: a.rotate, mirror: a.mirror, stabilize: a.stabilize,
+    color: colour ? { brightness: a.brightness ?? 0, contrast: a.contrast ?? 1, saturation: a.saturation ?? 1, look: a.look ?? 'none' } : undefined, sharpen: a.sharpen,
+    title: a.title ? { text: a.title, seconds: 3 } : undefined, endText: a.endText ? { text: a.endText, seconds: 3 } : undefined, logo: a.logoMediaId ? { mediaId: a.logoMediaId } : undefined,
     music: a.musicMediaId ? { mediaId: a.musicMediaId, volume: a.musicVolume } : undefined, voiceover: a.voiceoverMediaId ? { mediaId: a.voiceoverMediaId } : undefined,
-    mute: a.muteOriginal, fade: a.fade, name: a.name,
+    cleanSound: a.cleanSound, ...(a.volume !== undefined ? { volume: a.volume } : {}), mute: a.muteOriginal, fade: a.fade, name: a.name,
   };
   const { jobId } = await orbit.call<any>('POST', `/orgs/${co.orgId}/workspaces/${co.id}/video/edit`, body);
   return waitJob(co.orgId, jobId);

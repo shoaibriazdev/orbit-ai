@@ -22161,45 +22161,105 @@ function slim(r) {
     ...r.transcript ? { transcript: String(r.transcript).slice(0, 3e3) } : {}
   };
 }
+var SPAN_IN = external_exports.object({ start: external_exports.number().min(0), end: external_exports.number().positive() });
+var HEX = external_exports.string().regex(/^#[0-9a-fA-F]{6}$/).describe("Colour like #FFFFFF");
+server.registerTool("look_at_video", {
+  title: "Look at a video",
+  annotations: READ,
+  description: "Shows you a video: its length, size and whether it has sound, plus one picture made of labelled stills (the time is written on each). Use start and end to look closer at one part. Use it with transcribe_video before planning an edit.",
+  inputSchema: { company: companyArg, mediaId: external_exports.string().uuid(), start: external_exports.number().min(0).optional(), end: external_exports.number().positive().optional(), pictures: external_exports.number().int().min(2).max(24).default(12) }
+}, async ({ company: c, mediaId, start, end, pictures }) => {
+  try {
+    const co = await company(c);
+    const r = await orbit.call("POST", `/orgs/${co.orgId}/workspaces/${co.id}/video/look`, { mediaId, start, end, pictures });
+    const { sheet, ...info } = r;
+    return { content: [{ type: "text", text: JSON.stringify(info, null, 2) }, { type: "image", data: sheet, mimeType: "image/jpeg" }] };
+  } catch (e) {
+    return fail(e);
+  }
+});
 server.registerTool("edit_video", {
   title: "Edit a video",
   annotations: WRITE,
-  description: "Edits a video from the media library and saves a NEW video (the original is never changed): trim (seconds), cut out pauses, captions from the speech (language code like en or ur), shape (9:16 reel, 1:1, 4:5, 16:9) with crop or blurred sides, speed, a title at the start, a logo picture, background music or a voiceover (audio files from the library), mute, fade. Runs on this computer.",
+  description: [
+    "Edits a video from the media library the way the person asks, and saves a NEW video (the original is never changed). Runs on this computer.",
+    "Times in keep, cut and captionLines are seconds in the ORIGINAL video (take them from transcribe_video and look_at_video). Times in texts are seconds in the FINISHED video.",
+    "Options: keep (parts to keep, in order) or cut (parts to remove) or trimStart/trimEnd; cutPauses; removeFillers (um, uh...) and removeWords (any spoken words); captions from the speech, or captionLines you write yourself (for example an Urdu or English translation);",
+    "shape 9:16 / 1:1 / 4:5 / 16:9 with crop or blurred sides; zoom (1-3, with x/y focus 0-1); rotate; mirror; stabilize; speed; colour (brightness, contrast, saturation, look warm/cool/black-and-white/vivid/vintage); sharpen;",
+    "texts on screen with times, place, size and colour; a title at the start; endText at the end; logo picture; music and voiceover audio from the library; cleanSound (less hiss and hum); muteOriginal; fade."
+  ].join(" "),
   inputSchema: {
     company: companyArg,
     mediaId: external_exports.string().uuid().describe("The video to edit"),
+    keep: external_exports.array(SPAN_IN).max(60).optional().describe("Parts of the original to keep, in order"),
+    cut: external_exports.array(SPAN_IN).max(60).optional().describe("Parts of the original to remove"),
     trimStart: external_exports.number().min(0).optional(),
     trimEnd: external_exports.number().positive().optional(),
     cutPauses: external_exports.boolean().default(false),
+    removeFillers: external_exports.boolean().default(false),
+    removeWords: external_exports.array(external_exports.string().min(1).max(40)).max(30).optional(),
     captions: external_exports.boolean().default(false),
-    captionLanguage: external_exports.string().max(8).optional(),
-    captionPlace: external_exports.enum(["bottom", "middle"]).default("bottom"),
+    captionLanguage: external_exports.string().max(8).optional().describe("Spoken language code, like en or ur"),
+    captionPlace: external_exports.enum(["bottom", "middle", "top"]).default("bottom"),
+    captionSize: external_exports.enum(["small", "medium", "large"]).optional(),
+    captionColor: HEX.optional(),
+    captionLines: external_exports.array(external_exports.object({ start: external_exports.number().min(0), end: external_exports.number().positive(), text: external_exports.string().min(1).max(200) })).max(2e3).optional().describe("Your own caption lines; turns captions on"),
+    texts: external_exports.array(external_exports.object({ text: external_exports.string().min(1).max(200), start: external_exports.number().min(0).default(0), end: external_exports.number().positive().optional(), position: external_exports.enum(["top", "middle", "bottom"]).default("top"), size: external_exports.enum(["small", "medium", "large"]).default("medium"), color: HEX.default("#FFFFFF"), box: external_exports.boolean().default(true) })).max(20).optional(),
     shape: external_exports.enum(["original", "9:16", "1:1", "4:5", "16:9"]).default("original"),
     fill: external_exports.enum(["crop", "blur"]).default("crop"),
+    zoom: external_exports.number().min(1).max(3).optional(),
+    zoomX: external_exports.number().min(0).max(1).default(0.5),
+    zoomY: external_exports.number().min(0).max(1).default(0.5),
+    rotate: external_exports.union([external_exports.literal(0), external_exports.literal(90), external_exports.literal(180), external_exports.literal(270)]).default(0),
+    mirror: external_exports.boolean().default(false),
+    stabilize: external_exports.boolean().default(false),
     speed: external_exports.number().min(0.5).max(2).default(1),
+    brightness: external_exports.number().min(-0.4).max(0.4).optional(),
+    contrast: external_exports.number().min(0.5).max(2).optional(),
+    saturation: external_exports.number().min(0).max(3).optional(),
+    look: external_exports.enum(["none", "warm", "cool", "black-and-white", "vivid", "vintage"]).optional(),
+    sharpen: external_exports.boolean().default(false),
     title: external_exports.string().max(120).optional(),
+    endText: external_exports.string().max(120).optional(),
     logoMediaId: external_exports.string().uuid().optional(),
     musicMediaId: external_exports.string().uuid().optional(),
     musicVolume: external_exports.number().min(0).max(1).default(0.15),
     voiceoverMediaId: external_exports.string().uuid().optional(),
+    cleanSound: external_exports.boolean().default(false),
+    volume: external_exports.number().min(0).max(2).optional(),
     muteOriginal: external_exports.boolean().default(false),
     fade: external_exports.boolean().default(true),
     name: external_exports.string().max(120).optional()
   }
 }, run(async (a) => {
   const co = await company(a.company);
+  const captionsOn = a.captions || !!a.captionLines?.length;
+  const colour = [a.brightness, a.contrast, a.saturation, a.look].some((x) => x !== void 0);
   const body = {
     mediaId: a.mediaId,
+    keep: a.keep?.length ? a.keep : void 0,
+    cut: a.cut?.length ? a.cut : void 0,
     trim: a.trimStart !== void 0 || a.trimEnd !== void 0 ? { start: a.trimStart ?? 0, ...a.trimEnd ? { end: a.trimEnd } : {} } : void 0,
     cutSilences: a.cutPauses,
-    captions: a.captions ? { language: a.captionLanguage, position: a.captionPlace, size: a.shape === "9:16" ? "large" : "medium" } : false,
+    removeWords: a.removeFillers || a.removeWords?.length ? { fillers: a.removeFillers, words: a.removeWords ?? [], language: a.captionLanguage } : void 0,
+    captions: captionsOn ? { language: a.captionLanguage, position: a.captionPlace, size: a.captionSize ?? (a.shape === "9:16" ? "large" : "medium"), ...a.captionColor ? { color: a.captionColor } : {}, lines: a.captionLines } : false,
+    texts: a.texts ?? [],
     frame: a.shape,
     fit: a.fill,
     speed: a.speed,
+    zoom: a.zoom && a.zoom > 1 ? { amount: a.zoom, x: a.zoomX, y: a.zoomY } : void 0,
+    rotate: a.rotate,
+    mirror: a.mirror,
+    stabilize: a.stabilize,
+    color: colour ? { brightness: a.brightness ?? 0, contrast: a.contrast ?? 1, saturation: a.saturation ?? 1, look: a.look ?? "none" } : void 0,
+    sharpen: a.sharpen,
     title: a.title ? { text: a.title, seconds: 3 } : void 0,
+    endText: a.endText ? { text: a.endText, seconds: 3 } : void 0,
     logo: a.logoMediaId ? { mediaId: a.logoMediaId } : void 0,
     music: a.musicMediaId ? { mediaId: a.musicMediaId, volume: a.musicVolume } : void 0,
     voiceover: a.voiceoverMediaId ? { mediaId: a.voiceoverMediaId } : void 0,
+    cleanSound: a.cleanSound,
+    ...a.volume !== void 0 ? { volume: a.volume } : {},
     mute: a.muteOriginal,
     fade: a.fade,
     name: a.name

@@ -179,6 +179,11 @@ export function AppShell({ children }: { children: ReactNode }) {
   const full = /^\/carousels\/[^/]+/.test(pathname); // the editor uses the whole window
 
   useEffect(() => setCollapsed(stored('orbit.sidebar') === 'small'), []);
+  useEffect(() => { // other pages can open the assistant with a message ready to send
+    const show = () => setClaude(true);
+    window.addEventListener('orbit-assistant', show);
+    return () => window.removeEventListener('orbit-assistant', show);
+  }, []);
   const toggle = useCallback(() => setCollapsed((c) => { store('orbit.sidebar', c ? 'wide' : 'small'); return !c; }), []);
   useEffect(() => {
     let g = 0;

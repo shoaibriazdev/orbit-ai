@@ -647,6 +647,25 @@ describe('Video Studio, Voice Studio and Automation Builder', () => {
     const list = (await owner.get(`/orgs/${orgA}/workspaces/${wsA}/media?kind=video`)).json().assets.map((a: any) => a.id);
     expect(list).toEqual(expect.arrayContaining([src.id, job.result.video.id])); // the original is kept
 
+    // A look for the assistant: size, length and one picture of labelled stills
+    const look = (await owner.post(`/orgs/${orgA}/workspaces/${wsA}/video/look`, { mediaId: src.id, pictures: 4 })).json();
+    expect(look).toMatchObject({ duration: 4, width: 640, height: 360, hasSound: true });
+    expect(look.times).toHaveLength(4);
+    expect(Buffer.from(look.sheet, 'base64').subarray(0, 3)).toEqual(Buffer.from([0xff, 0xd8, 0xff])); // a JPEG
+
+    // Many cuts, words on screen, colour, zoom, own caption lines and end text in one edit
+    const rich = await owner.post(`/orgs/${orgA}/workspaces/${wsA}/video/edit`, {
+      mediaId: src.id, cut: [{ start: 0, end: 1 }, { start: 2.5, end: 3 }], frame: '9:16', fit: 'crop', zoom: { amount: 1.5 }, color: { look: 'warm', contrast: 1.1 }, cleanSound: true, sharpen: true,
+      texts: [{ text: 'Tip 1', start: 0, end: 1 }], endText: { text: 'Follow', seconds: 1 }, captions: { position: 'middle', lines: [{ start: 1, end: 2, text: 'Hello' }] },
+    });
+    expect(rich.statusCode, rich.body).toBe(200);
+    const rj = await waitJob(rich.json().jobId);
+    expect(rj.status, rj.error).toBe('done');
+    expect(rj.result.video).toMatchObject({ width: 1080, height: 1920 });
+    expect(rj.result.seconds).toBeCloseTo(2.5, 0);
+    expect(rj.result.captions).toBeTruthy(); // the caption lines were saved as a file too
+    expect((await owner.post(`/orgs/${orgA}/workspaces/${wsA}/video/edit`, { mediaId: src.id, texts: [{ text: 'x', color: 'red' }] })).statusCode).toBe(400);
+
     const voices = (await owner.get(`/orgs/${orgA}/voice/voices`)).json();
     expect(voices.cloning).toBe(false);
     if (voices.voices.length) {

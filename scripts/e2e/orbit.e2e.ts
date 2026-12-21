@@ -452,6 +452,24 @@ test('Video Studio makes a reel, Automation Builder saves a rule, and Claude can
   expect(await made.evaluate((v: HTMLVideoElement) => new Promise((r) => { if (v.readyState >= 1) r([v.videoWidth, v.videoHeight]); else v.onloadedmetadata = () => r([v.videoWidth, v.videoHeight]); }))).toEqual([1080, 1920]);
   await page.screenshot({ path: `${shots}flow-video-studio.png` });
 
+  // Raw video plus a wish in words: the AI Assistant looks at it and edits it.
+  await page.getByLabel('How to edit the video').fill('Reel bana do, pehla second kaat do, warm rang aur Tip 1 likho');
+  await page.getByRole('button', { name: 'Send to the AI Assistant' }).click();
+  const panel = page.getByRole('complementary', { name: 'Orbit AI Assistant' });
+  const box = panel.getByRole('textbox', { name: 'Message to the assistant' });
+  await expect(box).toHaveValue(new RegExp(`Attached video: clip-${stamp}\\.mp4, mediaId [0-9a-f-]{36}`));
+  await expect(box).toBeEnabled({ timeout: 30_000 });
+  await box.press('Enter');
+  await expect(panel.getByText('Looking at the video')).toBeVisible({ timeout: 60_000 });
+  await expect(panel.getByText(/Video dekh li/)).toBeVisible({ timeout: 150_000 });
+  await expect(panel.locator('strong', { hasText: 'Assistant reel' })).toBeVisible();
+  await page.screenshot({ path: `${shots}flow-assistant-video.png` });
+  // The panel's own Add video button puts a chosen video into the message
+  await panel.getByRole('button', { name: 'Add video' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: `▶ clip-${stamp}.mp4`, exact: true }).click();
+  await expect(box).toHaveValue(new RegExp(`\\[Attached video: clip-${stamp}\\.mp4, mediaId `));
+  await panel.getByRole('button', { name: 'Close the assistant' }).click();
+
   await page.goto('/voice');
   await expect(page.getByText('Voice cloning is off')).toBeVisible();
 

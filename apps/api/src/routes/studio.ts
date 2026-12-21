@@ -9,7 +9,7 @@ import { saveAsset } from '../lib/assets';
 import { badRequest, forbidden, HttpError, notFound } from '../lib/errors';
 import { absolutePath } from '../lib/storage';
 import { assertCompany, getWorkspace, orgAccess, parseUuid, tenant, type OrgContext } from '../lib/tenancy';
-import { captionsSrt, EDIT, ffmpeg, ffmpegAvailable, listVoices, pickMoments, probe, render, speak, speechRanges, transcribe, transcriptionAvailable, type EditSpec, type Segment } from '../lib/video';
+import { baseRanges, captionsSrt, contactSheet, EDIT, subtract, wordHoles, ffmpeg, ffmpegAvailable, listVoices, pickMoments, probe, render, speak, speechRanges, transcribe, transcriptionAvailable, type EditSpec, type Segment } from '../lib/video';
 import { mapAsset } from './media';
 
 /**
@@ -106,17 +106,28 @@ export async function studioRoutes(app: FastifyInstance) {
       const path = absolutePath(src.storage_key);
       const info = await probe(path);
       if (!info.hasVideo || !info.duration) throw badRequest('This file has no video picture');
-      const from = Math.min(spec.trim?.start ?? 0, info.duration - 0.5);
-      const to = Math.min(spec.trim?.end ?? info.duration, info.duration);
-      if (to - from < 0.5) throw badRequest('The part to keep is too short');
-      let keep: [number, number][] = [[from, to]];
-      if (spec.cutSilences && info.hasAudio) { progress(0.03, 'Finding pauses'); keep = await speechRanges(path, from, to); }
-      let srt: string | undefined;
+      let keep = baseRanges(spec, info.duration);
+      if (keep.reduce((t, [a, b]) => t + b - a, 0) < 0.5) throw badRequest('The part to keep is too short');
+      if (spec.cutSilences && info.hasAudio) {
+        progress(0.03, 'Finding pauses');
+        const spoken: [number, number][] = [];
+        for (const [a, b] of keep) spoken.push(...await speechRanges(path, a, b));
+        keep = spoken;
+      }
       let segments: Segment[] | undefined;
-      if (spec.captions && info.hasAudio) {
-        progress(0.06, 'Listening for captions');
-        segments = (await transcribe(path, spec.captions.language)).segments;
-        srt = captionsSrt(segments, keep, spec.speed) || undefined;
+      const needWords = info.hasAudio && (spec.removeWords || (spec.captions && !spec.captions.lines?.length));
+      if (needWords) {
+        progress(0.06, 'Listening to the speech');
+        segments = (await transcribe(path, spec.captions ? spec.captions.language : spec.removeWords?.language)).segments;
+      }
+      if (spec.removeWords && segments) {
+        keep = subtract(keep, wordHoles(segments, spec.removeWords.words, spec.removeWords.fillers));
+        if (!keep.length) throw badRequest('Nothing is left after cutting those words');
+      }
+      let srt: string | undefined;
+      if (spec.captions) {
+        const lines = spec.captions.lines?.length ? spec.captions.lines.map((l) => ({ start: l.start, end: l.end, text: l.text, words: [] })) : segments;
+        if (lines) srt = captionsSrt(lines, keep, spec.speed) || undefined;
       }
       const extra = async (id: string | undefined, kinds: string[]) => (id ? absolutePath((await loadAsset(ctx, wsId, id, kinds)).storage_key) : undefined);
       progress(0.1, 'Making the video');
@@ -143,6 +154,27 @@ export async function studioRoutes(app: FastifyInstance) {
     const src = await loadAsset(ctx, wsId, b.mediaId, ['video']);
     const jobId = await startJob(ctx, wsId, 'video.edit', b, ({ progress }) => runEdit(ctx, wsId, src, b, progress, req.ip, 'edited'));
     return { jobId };
+  });
+
+  /** A quick look at a video: its size and length, and labelled stills in one picture, so the assistant can see it. */
+  app.post(`${base}/video/look`, { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req) => {
+    const ctx = await orgAccess(req, (req.params as any).orgId, 'media.read');
+    const wsId = (req.params as any).wsId;
+    const b = z.object({ mediaId: z.string().uuid(), start: z.number().min(0).optional(), end: z.number().positive().optional(), pictures: z.number().int().min(2).max(24).default(12) }).parse(req.body);
+    const src = await loadAsset(ctx, wsId, b.mediaId, ['video']);
+    const path = absolutePath(src.storage_key);
+    const info = await probe(path);
+    if (!info.hasVideo || !info.duration) throw badRequest('This file has no video picture');
+    const from = Math.min(b.start ?? 0, info.duration - 0.2), to = Math.min(b.end ?? info.duration, info.duration);
+    const step = (to - from) / b.pictures;
+    const times = Array.from({ length: b.pictures }, (_, i) => Number(Math.min(to - 0.05, from + step * (i + 0.5)).toFixed(2)));
+    const dir = await mkdtemp(join(tmpdir(), 'orbit-look-'));
+    try {
+      const sheet = await contactSheet(dir, path, times);
+      return { file: src.filename, duration: Number(info.duration.toFixed(2)), width: info.width, height: info.height, hasSound: info.hasAudio, times, sheet: sheet.toString('base64') };
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 
   app.post(`${base}/video/transcribe`, { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req) => {
