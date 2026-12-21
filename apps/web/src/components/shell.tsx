@@ -4,13 +4,14 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTheme } from 'next-themes';
-import { Bell, Check, ChevronsUpDown, LogOut, Menu, Moon, OctagonAlert, PanelLeftClose, PanelLeftOpen, Plus, Search, Sun, X } from 'lucide-react';
+import { Bell, Check, Sparkles, ChevronsUpDown, LogOut, Menu, Moon, OctagonAlert, PanelLeftClose, PanelLeftOpen, Plus, Search, Sun, X } from 'lucide-react';
 import { api, timeAgo } from '@/lib/api';
 import { GROUPS, MODULES } from '@/lib/modules';
 import { stored, store, useSession } from '@/lib/session';
 import { CommandPalette } from './command-palette';
 import { CompanyMark, OrbitMark } from './company-mark';
-import { Alert, FeedbackHost, IconButton, cn } from './ui';
+import { ClaudePanel } from './claude-panel';
+import { Alert, Button, FeedbackHost, IconButton, cn } from './ui';
 
 function ThemeToggle() {
   const { resolvedTheme, setTheme } = useTheme();
@@ -174,6 +175,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [palette, setPalette] = useState(false);
+  const [claude, setClaude] = useState(false); // the Claude panel, for the owner on this PC
   const full = /^\/carousels\/[^/]+/.test(pathname); // the editor uses the whole window
 
   useEffect(() => setCollapsed(stored('orbit.sidebar') === 'small'), []);
@@ -224,6 +226,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <button type="button" onClick={() => setPalette(true)} aria-label="Search" className="flex h-9 items-center gap-2 rounded-lg px-2.5 text-sm text-zinc-500 hover:bg-zinc-100 md:border md:border-zinc-200 md:bg-white md:pr-1.5 dark:text-zinc-400 dark:hover:bg-ink-800 md:dark:border-ink-700 md:dark:bg-ink-900">
               <Search className="h-4 w-4" /><span className="hidden w-28 text-left md:inline">Search</span><kbd className="hidden rounded bg-zinc-100 px-1.5 py-0.5 font-sans text-[11px] md:inline dark:bg-ink-800">Ctrl K</kbd>
             </button>
+            {org?.role === 'owner' && <Button size="sm" variant="ai" aria-expanded={claude} onClick={() => setClaude(!claude)}><Sparkles className="h-3.5 w-3.5" /><span className="hidden sm:inline">Claude</span></Button>}
             <Notifications />
             <ThemeToggle />
             <Popover align="right" width="w-56"
@@ -245,6 +248,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </main>
       </div>
       <CommandPalette open={palette} onClose={() => setPalette(false)} />
+      <ClaudePanel open={claude} onClose={() => setClaude(false)} />
       <FeedbackHost />
     </div>
   );

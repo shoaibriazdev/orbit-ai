@@ -1,0 +1,43 @@
+#!/usr/bin/env node
+// Test-only stand-in for the Claude Code command line. It answers like `claude -p --output-format stream-json`
+// and really drives Orbit through the bundled MCP server, so the whole path is tested without a Claude plan.
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { randomUUID } from 'node:crypto';
+
+const args = process.argv.slice(2);
+const out = (o) => process.stdout.write(JSON.stringify(o) + '\n');
+if (args[0] === 'auth') { out({ loggedIn: process.env.CLAUDE_STUB_LOGGED_OUT !== '1', authMethod: 'claude.ai' }); process.exit(0); }
+
+const opt = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined; };
+let message = '';
+for await (const chunk of process.stdin) message += chunk;
+const session = opt('--resume') ?? randomUUID();
+const config = JSON.parse(opt('--mcp-config')).mcpServers.orbit;
+const env = Object.fromEntries(Object.entries(config.env).map(([k, v]) => [k, String(v).replace(/\$\{(\w+)\}/g, (_, n) => process.env[n] ?? '')]));
+const mcp = new Client({ name: 'claude-stub', version: '1' });
+await mcp.connect(new StdioClientTransport({ command: config.command, args: config.args, env: { ...process.env, ...env } }));
+out({ type: 'system', subtype: 'init', session_id: session, mcp_servers: [{ name: 'orbit', status: 'connected' }] });
+
+let n = 0;
+const call = async (name, input) => {
+  const id = `t${++n}`;
+  out({ type: 'assistant', session_id: session, message: { model: 'stub', content: [{ type: 'tool_use', id, name: `mcp__orbit__${name}`, input }] } });
+  const r = await mcp.callTool({ name, arguments: input });
+  out({ type: 'user', session_id: session, message: { content: [{ type: 'tool_result', tool_use_id: id, is_error: !!r.isError }] } });
+  return { error: !!r.isError, data: (() => { try { return JSON.parse(r.content[0].text); } catch { return r.content[0].text; } })() };
+};
+const system = opt('--append-system-prompt') ?? '';
+const companyName = system.match(/company "([^"]+)"/)?.[1];
+let reply;
+if (/approve/i.test(message)) {
+  const posts = (await call('list_posts', { company: companyName, limit: 1 })).data;
+  const r = await call('change_post_status', { postId: posts[0].id, to: 'approved' });
+  reply = r.error ? 'Main approve nahi kar sakta. Yeh aap Orbit mein khud karein.' : 'Approved.';
+} else {
+  const r = await call('create_post', { company: companyName, platform: 'linkedin', title: message.slice(0, 80), caption: 'Check coverage before every visit.' });
+  reply = `Draft bana diya: ${r.data.title} (${r.data.status}).`;
+}
+out({ type: 'assistant', session_id: session, message: { model: 'stub', content: [{ type: 'text', text: reply }] } });
+out({ type: 'result', subtype: 'success', is_error: false, result: reply, session_id: session });
+await mcp.close();

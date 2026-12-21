@@ -411,6 +411,37 @@ describe('social accounts', () => {
   });
 });
 
+describe('Claude panel (Claude Code on this PC)', () => {
+  it('is off unless Orbit runs locally, is only for the owner, and is closed to tokens', async () => {
+    const before = { on: process.env.ORBIT_LOCAL_CLAUDE, bin: process.env.CLAUDE_BIN, out: process.env.CLAUDE_STUB_LOGGED_OUT };
+    try {
+      delete process.env.ORBIT_LOCAL_CLAUDE;
+      expect((await owner.get(`/orgs/${orgA}/claude-local/status`)).json()).toMatchObject({ available: false, reason: expect.stringMatching(/your own PC/) });
+      expect((await owner.post(`/orgs/${orgA}/claude-local/chat`, { message: 'hi' })).statusCode).toBe(409);
+
+      process.env.ORBIT_LOCAL_CLAUDE = 'on';
+      process.env.CLAUDE_BIN = new URL('../../../scripts/e2e/claude-stub.mjs', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
+      process.env.CLAUDE_STUB_LOGGED_OUT = '1';
+      const out = (await owner.get(`/orgs/${orgA}/claude-local/status`)).json();
+      expect(out).toMatchObject({ available: false, installed: true, loggedIn: false, reason: expect.stringMatching(/claude auth login/) });
+      expect((await owner.post(`/orgs/${orgA}/claude-local/chat`, { message: 'hi' })).json().error.code).toBe('CLAUDE_UNAVAILABLE');
+      delete process.env.CLAUDE_STUB_LOGGED_OUT;
+      expect((await owner.get(`/orgs/${orgA}/claude-local/status`)).json()).toMatchObject({ available: true, loggedIn: true });
+
+      const added = await owner.post(`/orgs/${orgA}/members`, { email: 'panel@example.com', name: 'Pat', role: 'admin' });
+      const editor = new Client(app);
+      expect((await editor.post('/auth/login', { email: 'panel@example.com', password: added.json().tempPassword })).statusCode).toBe(200);
+      expect((await editor.get(`/orgs/${orgA}/claude-local/status`)).json()).toMatchObject({ available: false, ownerOnly: true });
+      expect((await editor.post(`/orgs/${orgA}/claude-local/chat`, { message: 'hi' })).statusCode).toBe(403);
+      const { token } = (await owner.post('/auth/tokens', { name: 'panel test', days: 1 })).json();
+      const viaToken = await app.inject({ method: 'POST', url: `/orgs/${orgA}/claude-local/chat`, payload: { message: 'hi' }, headers: { authorization: `Bearer ${token}` } });
+      expect(viaToken.statusCode).toBe(403); // Claude cannot start another Claude
+    } finally {
+      for (const [k, v] of [['ORBIT_LOCAL_CLAUDE', before.on], ['CLAUDE_BIN', before.bin], ['CLAUDE_STUB_LOGGED_OUT', before.out]] as const) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+    }
+  });
+});
+
 describe('trends and news feeds', () => {
   it('reads RSS and Google Trends feeds as plain text with safe links', async () => {
     const { NEWS_RSS, TRENDS_RSS } = await import('../../../scripts/e2e/feed-stub');

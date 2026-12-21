@@ -1,0 +1,160 @@
+import type { FastifyInstance, FastifyReply } from 'fastify';
+import { spawn, type ChildProcess } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { z } from 'zod';
+import { randomToken, sha256Hex } from '@aisos/core';
+import { withGlobal, writeAudit } from '@aisos/db';
+import { forbidden, HttpError } from '../lib/errors';
+import { TOKEN_PREFIX } from '../lib/auth';
+import { assertCompany, orgAccess, tenant } from '../lib/tenancy';
+
+/**
+ * The Claude panel inside Orbit. Like the Claude extension in VS Code, it runs the Claude Code that is
+ * installed and signed in on this computer, with the person's own Claude plan. No API key.
+ * Only for the owner, only where Orbit runs on the same PC (ORBIT_LOCAL_CLAUDE=on), and Claude gets
+ * nothing but Orbit's own tools: no files, no commands, none of the person's other plugins or servers.
+ */
+const ROOT = resolve(import.meta.dirname, '../../../..');
+const BUNDLE = join(ROOT, 'claude-plugin', 'orbit', 'server', 'orbit-mcp.mjs');
+const WORKDIR = join(ROOT, 'data', 'claude-chat');
+const enabled = () => process.env.ORBIT_LOCAL_CLAUDE === 'on';
+
+/** The command to run: CLAUDE_BIN (tests use a stand-in script), else claude from PATH or its usual place. */
+function claudeCommand(): { cmd: string; pre: string[] } {
+  const bin = process.env.CLAUDE_BIN;
+  if (bin) return /\.(m?js|ts)$/.test(bin) ? { cmd: process.execPath, pre: [...(bin.endsWith('.ts') ? ['--import', 'tsx'] : []), bin] } : { cmd: bin, pre: [] };
+  const usual = join(homedir(), '.local', 'bin', process.platform === 'win32' ? 'claude.exe' : 'claude');
+  return { cmd: existsSync(usual) ? usual : 'claude', pre: [] };
+}
+
+/** Only what Claude Code needs to find its own login. Orbit's database, keys and secrets are never passed on. */
+function childEnv(extra: Record<string, string>): NodeJS.ProcessEnv {
+  const keep = ['PATH', 'Path', 'PATHEXT', 'SystemRoot', 'SYSTEMROOT', 'WINDIR', 'COMSPEC', 'HOME', 'USERPROFILE', 'HOMEDRIVE', 'HOMEPATH', 'APPDATA', 'LOCALAPPDATA', 'PROGRAMDATA', 'TEMP', 'TMP', 'USERNAME', 'LANG', 'CLAUDE_CONFIG_DIR', 'XDG_CONFIG_HOME', 'NUMBER_OF_PROCESSORS', 'PROCESSOR_ARCHITECTURE', 'OS'];
+  const env: NodeJS.ProcessEnv = {};
+  for (const k of keep) if (process.env[k] !== undefined) env[k] = process.env[k];
+  if (process.env.CLAUDE_BIN) for (const [k, v] of Object.entries(process.env)) if (k.startsWith('CLAUDE_STUB_')) env[k] = v; // test stand-in only
+  return { ...env, ...extra };
+}
+
+function run(args: string[], input: string | null, env: NodeJS.ProcessEnv, timeoutMs: number): ChildProcess {
+  const { cmd, pre } = claudeCommand();
+  mkdirSync(WORKDIR, { recursive: true });
+  const child = spawn(cmd, [...pre, ...args], { cwd: WORKDIR, env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+  const timer = setTimeout(() => child.kill(), timeoutMs);
+  child.on('exit', () => clearTimeout(timer));
+  child.on('error', () => clearTimeout(timer));
+  if (input !== null) child.stdin!.end(input); else child.stdin!.end();
+  return child;
+}
+
+async function status(): Promise<{ available: boolean; installed: boolean; loggedIn: boolean; reason: string | null }> {
+  if (!enabled()) return { available: false, installed: false, loggedIn: false, reason: 'The Claude panel only works when Orbit runs on your own PC with start.bat.' };
+  const out = await new Promise<string | null>((done) => {
+    let text = '';
+    const c = run(['auth', 'status', '--json'], null, childEnv({}), 20_000);
+    c.stdout!.on('data', (d) => (text += d));
+    c.on('error', () => done(null));
+    c.on('exit', () => done(text));
+  });
+  if (out === null) return { available: false, installed: false, loggedIn: false, reason: 'Claude Code is not installed on this PC.' };
+  let loggedIn = false;
+  try { loggedIn = JSON.parse(out).loggedIn === true; } catch { /* old version */ }
+  return { available: loggedIn, installed: true, loggedIn, reason: loggedIn ? null : 'Claude Code is not signed in. Open PowerShell and run: claude auth login' };
+}
+
+const SKILL = () => { try { return readFileSync(join(ROOT, 'claude-plugin', 'orbit', 'skills', 'orbit', 'SKILL.md'), 'utf8').replace(/^---[\s\S]*?---\s*/, ''); } catch { return ''; } };
+const busy = new Set<string>();
+
+export async function claudeLocalRoutes(app: FastifyInstance) {
+  app.get('/orgs/:orgId/claude-local/status', async (req) => {
+    const ctx = await orgAccess(req, (req.params as any).orgId, 'content.read');
+    if (ctx.role !== 'owner') return { available: false, installed: false, loggedIn: false, reason: 'Only the owner can use the Claude panel, because it uses the owner\'s own Claude plan.', ownerOnly: true };
+    return status();
+  });
+
+  app.post('/orgs/:orgId/claude-local/chat', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req, reply) => {
+    const ctx = await orgAccess(req, (req.params as any).orgId, 'content.read');
+    if (ctx.role !== 'owner' || ctx.user.tokenId) throw forbidden();
+    const b = z.object({ message: z.string().trim().min(1).max(4000), sessionId: z.string().uuid().optional(), workspaceId: z.string().uuid().optional() }).parse(req.body);
+    const s = await status();
+    if (!s.available) throw new HttpError(409, 'CLAUDE_UNAVAILABLE', s.reason ?? 'Claude is not available');
+    if (busy.has(ctx.user.id)) throw new HttpError(409, 'CLAUDE_BUSY', 'Claude is still working on your last message.');
+    const company = b.workspaceId ? await tenant(ctx, async (db) => {
+      assertCompany(ctx, b.workspaceId);
+      return (await db.query('select id, name from workspaces where id = $1', [b.workspaceId])).rows[0] ?? null;
+    }) : null;
+
+    // A short-lived token for this one answer. It is removed when Claude finishes.
+    const token = TOKEN_PREFIX + randomToken(32);
+    const tokenId = await withGlobal(async (db) => (await db.query(
+      `insert into api_tokens (user_id, name, token_hash, prefix, expires_at) values ($1, 'Orbit Claude panel', $2, $3, now() + interval '30 minutes') returning id`,
+      [ctx.user.id, sha256Hex(token), token.slice(0, 10)],
+    )).rows[0].id as string);
+    const pub = process.env.PUBLIC_BASE_URL ?? '';
+    const origin = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(pub.replace(/\/+$/, '')) ? pub.replace(/\/+$/, '') : 'http://localhost:3000';
+    const mcp = JSON.stringify({ mcpServers: { orbit: { command: process.execPath, args: [BUNDLE], env: { ORBIT_URL: origin, ORBIT_TOKEN: '${ORBIT_TOKEN}' } } } });
+    const system = [
+      'You are Claude, working inside Orbit AI, the person\'s social media dashboard, through the orbit tools only.',
+      `The person is ${ctx.user.name ?? 'the owner'}. ${company ? `They are looking at the company "${company.name}" (id ${company.id}); use it unless they name another.` : ''}`,
+      'Answer in the language the person writes in; they often write Roman Urdu. Keep answers short. After you change something, name it and say where to find it in Orbit.',
+      SKILL(),
+    ].join('\n');
+    const args = ['-p', '--output-format', 'stream-json', '--verbose', '--tools', '', '--setting-sources', 'project', '--disable-slash-commands', '--strict-mcp-config', '--mcp-config', mcp,
+      '--allowedTools', 'mcp__orbit', '--permission-mode', 'dontAsk', '--append-system-prompt', system, ...(b.sessionId ? ['--resume', b.sessionId] : [])];
+
+    busy.add(ctx.user.id);
+    const child = run(args, b.message, childEnv({ ORBIT_TOKEN: token, ORBIT_URL: origin }), 10 * 60_000);
+    await tenant(ctx, (db) => writeAudit(db, { orgId: ctx.orgId, actorType: 'user', actorId: ctx.user.id, action: 'claude.panel', targetType: 'user', targetId: ctx.user.id, data: { workspaceId: company?.id ?? null }, ip: req.ip }));
+    stream(reply, child, async () => {
+      busy.delete(ctx.user.id);
+      await withGlobal((db) => db.query('update api_tokens set revoked_at = now() where id = $1', [tokenId])).catch(() => undefined);
+    });
+    req.raw.on('close', () => { if (child.exitCode === null) child.kill(); });
+    return reply;
+  });
+}
+
+/** Turns Claude Code's stream-json lines into simple events for the panel (server-sent events). */
+function stream(reply: FastifyReply, child: ChildProcess, finish: () => Promise<void>) {
+  reply.hijack();
+  const res = reply.raw;
+  res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-cache, no-transform', 'x-accel-buffering': 'no', connection: 'keep-alive' });
+  const send = (e: Record<string, unknown>) => { if (!res.writableEnded) res.write(`data: ${JSON.stringify(e)}\n\n`); };
+  const tools = new Map<string, string>();
+  let buf = '';
+  let sessionId: string | null = null;
+  let ended = false;
+  const handle = (line: string) => {
+    let m: any;
+    try { m = JSON.parse(line); } catch { return; }
+    if (m.session_id) sessionId = m.session_id;
+    if (m.type === 'system' && m.subtype === 'init') {
+      send({ type: 'session', id: m.session_id });
+      if (!(m.mcp_servers ?? []).some((x: any) => x.name === 'orbit' && x.status === 'connected')) send({ type: 'note', text: 'Orbit tools did not start, so Claude can only talk.' });
+    } else if (m.type === 'assistant') {
+      for (const c of m.message?.content ?? []) {
+        if (c.type === 'text' && c.text?.trim() && m.message?.model !== '<synthetic>') send({ type: 'text', text: c.text });
+        if (c.type === 'tool_use') { const name = String(c.name ?? '').replace(/^mcp__orbit__/, ''); tools.set(c.id, name); send({ type: 'tool', id: c.id, name }); }
+      }
+    } else if (m.type === 'user') {
+      for (const c of m.message?.content ?? []) if (c.type === 'tool_result') send({ type: 'tool_done', id: c.tool_use_id, name: tools.get(c.tool_use_id) ?? '', ok: !c.is_error });
+    } else if (m.type === 'result') {
+      ended = true;
+      send({ type: 'done', sessionId, error: m.is_error ? cleanError(String(m.result ?? m.subtype ?? 'Claude stopped')) : null });
+    }
+  };
+  child.stdout!.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { handle(buf.slice(0, i)); buf = buf.slice(i + 1); } });
+  child.stderr!.resume();
+  const close = async (err?: string) => {
+    if (buf.trim()) handle(buf);
+    if (!ended) send({ type: 'done', sessionId, error: err ?? 'Claude stopped before it finished.' });
+    await finish();
+    res.end();
+  };
+  child.on('error', () => void close('Claude Code could not start on this PC.'));
+  child.on('exit', () => void close());
+}
+
+const cleanError = (s: string) => /authenticate|log ?in|time limit/i.test(s) ? 'Claude Code is not signed in. Open PowerShell and run: claude auth login' : s.slice(0, 300);

@@ -45,6 +45,15 @@ infra/            Docker files for a server
 
 Developer checks: `npm run typecheck`, `npx vitest run`, and the browser tests described in [NEXT_STEPS.md](NEXT_STEPS.md).
 
+## Claude inside Orbit (no API key)
+
+The owner sees a **Claude** button at the top of Orbit. It opens a chat panel, like the Claude extension in VS Code. It runs the Claude Code installed on this PC with your own Claude plan, and Claude works in Orbit with Orbit's tools only.
+
+1. Install Claude Code on this PC and sign in once: open PowerShell and run `claude auth login`.
+2. Start Orbit with `start.bat` and press **Claude**.
+
+It works only on the PC where Orbit runs, and only for the owner. Claude cannot approve, schedule or publish.
+
 ## Use Orbit from Claude
 
 Orbit comes with a Claude Code plugin. It lets Claude plan campaigns, write and edit drafts, make carousels and pictures, read trends and news, and upload videos you edited.

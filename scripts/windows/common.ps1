@@ -7,6 +7,7 @@ $pidFile = Join-Path $runDir 'running.json'
 $backups = Join-Path $root 'data\backups'
 Set-Location $root
 $env:NEXT_TELEMETRY_DISABLED = '1'
+$env:ORBIT_LOCAL_CLAUDE = 'on' # the Claude panel uses Claude Code on this PC
 # The database named in .env, so a restored copy under another name is backed up too.
 $dbName = 'aisos'
 if (Test-Path $envFile) {

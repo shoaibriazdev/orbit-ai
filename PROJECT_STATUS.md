@@ -14,6 +14,7 @@ The first working release is installed on this PC, at http://localhost:3000. It 
 | Media library, approvals, scheduling | Working | Browser tests |
 | Calendar drag and undo | Working | Browser test. Other views: screenshots only |
 | Claude connection (MCP server and plugin) | Working | API tests and a browser test that runs the plugin's own server. Claude can write drafts, never approve, schedule or publish |
+| Claude panel inside Orbit (Claude Code on this PC) | Working with a stand-in | API and browser tests. **Not tried with real Claude yet: Claude Code on this PC needs `claude auth login`** |
 | Trends and news from public feeds | Working with a stand-in feed | API and browser tests. **No real Google Trends or news feed checked on this PC yet** |
 | Publishing queue | By hand only | Browser test. Orbit never posts by itself |
 | Analytics | Own posts and AI use only | No audience numbers yet |
@@ -21,4 +22,4 @@ The first working release is installed on this PC, at http://localhost:3000. It 
 | Server setup with Docker | Images build, not started yet | See KNOWN_ISSUES.md |
 | Video, Reels, Voice, Automation, Inbox, Competitors, Hashtags, SEO, Agents, Reports | **Not built** | Marked "Later" in the menu |
 
-Tests: 73 of 73 unit and API tests passed. The new browser tests (Claude, news) passed; the full browser run was last done before them.
+Tests: 74 of 74 unit and API tests and 14 of 14 browser tests passed.

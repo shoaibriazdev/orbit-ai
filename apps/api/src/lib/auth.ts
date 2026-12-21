@@ -69,7 +69,7 @@ async function loadToken(req: FastifyRequest, token: string): Promise<void> {
   req.auth = { id: row.id, email: row.email, name: row.name, isPlatformAdmin: row.is_platform_admin, totpEnabled: row.totp_enabled, sessionId: `token:${row.token_id}`, mfaPending: false, tokenId: row.token_id };
 }
 
-const TOKEN_BLOCKED = [/^\/auth\//, /^\/platform\//, /^\/oauth\//, /^\/orgs\/[^/]+\/ai\/(providers|settings)/, /^\/orgs\/[^/]+\/members/, /^\/orgs\/[^/]+\/workspaces\/[^/]+\/social\//, /^\/orgs\/[^/]+\/autopilot/];
+const TOKEN_BLOCKED = [/^\/auth\//, /^\/platform\//, /^\/oauth\//, /^\/orgs\/[^/]+\/ai\/(providers|settings)/, /^\/orgs\/[^/]+\/members/, /^\/orgs\/[^/]+\/workspaces\/[^/]+\/social\//, /^\/orgs\/[^/]+\/autopilot/, /^\/orgs\/[^/]+\/claude-local\//];
 /** Runs after loadSession. */
 export async function tokenGuard(req: FastifyRequest): Promise<void> {
   if (!req.auth?.tokenId) return;
