@@ -50,3 +50,14 @@ The files are in `files-DATE.tar`; unpack it into `data`.
 - The program logs are in `data\run`. Start with `api.err.log` and `web.err.log`.
 - "Port 3000 is used by another program": close the program named in the message.
 - Orbit does not start with Windows. Run `start.bat` after a restart.
+
+## On another PC, such as the office
+The code is on GitHub: https://github.com/shoaibriaz1122/orbit-ai
+
+1. Install the programs above and Git (`winget install Git.Git`).
+2. Get the code: `git clone https://github.com/shoaibriaz1122/orbit-ai.git`
+3. Open the folder in Claude Code and ask it to run `setup.bat`, or double-click it yourself.
+
+GitHub has the code only. The database, the uploaded files, `.env` and the saved keys stay on the PC where they were made, so the new PC starts empty: create an account, run `add-companies.bat` and add the keys again. Never put keys or `.env` on GitHub.
+
+To get the newest code later, run `update.bat`. It downloads new code when the folder came from GitHub.

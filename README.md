@@ -5,6 +5,8 @@ Proprietary and closed source. © Shoaib Riaz. All rights reserved.
 
 **Start:** double-click `start.bat`, then open http://localhost:3000. First time: [INSTALLATION.md](INSTALLATION.md).
 
+On another PC: see "On another PC" in [INSTALLATION.md](INSTALLATION.md).
+
 ## What works now
 - Company workspaces for Healthrix, Accredited Billing & Consulting and Pulse Pakistan. Their facts, files and posts stay apart.
 - AI campaigns and post writing, with approvals, a calendar and a publishing queue
