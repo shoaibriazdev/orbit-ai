@@ -7,8 +7,10 @@ Windows 10 or 11, about 5 GB of free space, and these free programs:
 |---|---|
 | Node.js 20 or newer | `winget install OpenJS.NodeJS.LTS` |
 | Docker Desktop | `winget install Docker.DockerDesktop` |
-| FFmpeg (carousel videos) | `winget install Gyan.FFmpeg` |
-| Python 3.12 (checks uploaded videos, optional) | `winget install Python.Python.3.12` |
+| FFmpeg (Video Studio, Reels, voiceovers, carousel videos) | `winget install Gyan.FFmpeg` |
+| Python 3.12 (video checks and captions from speech) | `winget install Python.Python.3.12` |
+
+The first time a video gets captions, Orbit downloads the free Whisper speech model (about 500 MB) once.
 
 Restart the PC after the first Docker installation.
 
@@ -57,6 +59,10 @@ The code is on GitHub: https://github.com/shoaibriazdev/orbit-ai
 1. Install the programs above and Git (`winget install Git.Git`).
 2. Get the code: `git clone https://github.com/shoaibriazdev/orbit-ai.git`
 3. Open the folder in Claude Code and ask it to run `setup.bat`, or double-click it yourself.
+4. Create the account, run `add-companies.bat`, and add the AI keys in API Management on that PC.
+5. For the AI Assistant button: install Claude Code and sign in once with `claude auth login`.
+
+GitHub has only the code. Your posts, pictures, videos, companies and saved keys stay on this PC, in the database and the `data` folder, and `.env` is never uploaded. To move them, copy a backup from `data\backups` and `.env` to the other PC by hand (a USB drive, not chat or email), then follow "Put a backup back" above.
 
 GitHub has the code only. The database, the uploaded files, `.env` and the saved keys stay on the PC where they were made, so the new PC starts empty: create an account, run `add-companies.bat` and add the keys again. Never put keys or `.env` on GitHub.
 

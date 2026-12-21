@@ -17,6 +17,11 @@ if (-not (Test-Path $python)) {
 if (Test-Path $python) {
   & $python -m pip install --quiet --disable-pip-version-check -r (Join-Path $media 'requirements-core.txt')
   if ($LASTEXITCODE -ne 0) { Warn 'The video checker could not be installed. Everything else works.' }
+  else {
+    Write-Host 'Installing speech to text for video captions (a few minutes the first time)'
+    & $python -m pip install --quiet --disable-pip-version-check -r (Join-Path $media 'requirements.txt')
+    if ($LASTEXITCODE -ne 0) { Warn 'Speech to text could not be installed, so videos get no captions. Everything else works.' }
+  }
 } else { Warn 'Python 3.12 is missing, so uploaded videos cannot be checked. Install it with: winget install Python.Python.3.12' }
 & "$PSScriptRoot\start.ps1"
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
