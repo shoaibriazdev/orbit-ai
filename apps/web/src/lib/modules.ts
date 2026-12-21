@@ -42,8 +42,8 @@ export const MODULES: ModuleDef[] = [
 
   { slug: 'analytics', name: 'Analytics', href: '/analytics', icon: BarChart3, group: 'Grow', status: 'partial', summary: 'What you produced and what AI used.', note: 'Followers, reach and engagement need connected accounts.' },
   { slug: 'competitors', name: 'Competitor Research', href: '/m/competitors', icon: Swords, group: 'Grow', status: 'pending', summary: 'Compare with other public pages.', note: 'Needs official platform access. Orbit does not scrape.' },
-  { slug: 'trends', name: 'Trending Topics', href: '/m/trends', icon: TrendingUp, group: 'Grow', status: 'pending', summary: 'What people talk about now.', note: 'Needs an approved trends source.' },
-  { slug: 'news', name: 'News Automation', href: '/m/news', icon: Newspaper, group: 'Grow', status: 'pending', summary: 'From news feeds to checked drafts.', note: 'Drafts will always need a person to check the source.' },
+  { slug: 'trends', name: 'Trending Topics', href: '/trends', icon: TrendingUp, group: 'Grow', status: 'live', summary: 'What people search for now, from Google Trends, turned into drafts.' },
+  { slug: 'news', name: 'News Automation', href: '/trends?tab=news', icon: Newspaper, group: 'Grow', status: 'partial', summary: 'From news feeds to checked drafts.', note: 'Orbit reads feeds and writes drafts. A person checks the source, approves and publishes.' },
   { slug: 'hashtags', name: 'Hashtag Research', href: '/m/hashtags', icon: Hash, group: 'Grow', status: 'pending', summary: 'Find and compare hashtags.', note: 'AI already suggests hashtags inside a post. Real reach numbers need platform access.' },
   { slug: 'seo', name: 'SEO Optimization', href: '/m/seo', icon: Search, group: 'Grow', status: 'pending', summary: 'Keywords and on-page checks.', note: 'Needs Search Console or another approved data source.' },
   { slug: 'reports', name: 'Reports', href: '/m/reports', icon: FileBarChart, group: 'Grow', status: 'pending', summary: 'PDF, Excel and CSV reports.', note: 'Needs audience data from connected accounts to be useful.' },

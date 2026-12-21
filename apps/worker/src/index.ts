@@ -1,7 +1,7 @@
 import { Queue, Worker } from 'bullmq';
 import { Redis } from 'ioredis';
 import { closePool } from '@aisos/db';
-import { campaignJob, duePostsScan, stuckCampaigns, tokenRefreshScan } from './jobs';
+import { campaignJob, duePostsScan, feedScan, stuckCampaigns, tokenRefreshScan } from './jobs';
 
 const url = new URL(process.env.REDIS_URL ?? 'redis://127.0.0.1:6379');
 const connection = {
@@ -19,6 +19,7 @@ const log = (msg: string, extra: Record<string, unknown> = {}) =>
 const maintenance = new Queue('maintenance', { connection });
 await maintenance.upsertJobScheduler('token-refresh-scan', { every: 10 * 60_000 }, { name: 'token-refresh-scan' });
 await maintenance.upsertJobScheduler('due-posts', { every: 30_000 }, { name: 'due-posts' });
+await maintenance.upsertJobScheduler('feeds', { every: 10 * 60_000 }, { name: 'feeds' });
 await maintenance.upsertJobScheduler('recover-campaigns', { every: 5 * 60_000 }, { name: 'recover-campaigns' });
 
 const generation = new Queue('generation', { connection, defaultJobOptions: { attempts: 2, backoff: { type: 'exponential', delay: 5000 }, removeOnComplete: 500, removeOnFail: 1000 } });
@@ -33,6 +34,8 @@ const worker = new Worker(
         return tokenRefreshScan();
       case 'due-posts':
         return duePostsScan();
+      case 'feeds':
+        return feedScan();
       case 'recover-campaigns': {
         const busy = new Set((await generation.getJobs(['active', 'waiting', 'delayed'])).map((j) => j?.data?.campaignId));
         const stuck = (await stuckCampaigns()).filter((c) => !busy.has(c.campaign_id));

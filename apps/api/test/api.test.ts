@@ -10,6 +10,9 @@ import { Queue } from 'bullmq';
 import { totpCode } from '@aisos/core';
 import { closePool } from '@aisos/db';
 import { adminDb, appDb, Client, makeApp, multipart, PNG_1PX } from './helpers';
+import { startFeedStub } from '../../../scripts/e2e/feed-stub';
+import { feedScan } from '../../worker/src/jobs';
+import { parseFeed, plain } from '@aisos/db';
 
 let app: FastifyInstance;
 let owner: Client;
@@ -404,6 +407,67 @@ describe('social accounts', () => {
       expect(row).toEqual({ token_enc: null, refresh_enc: null });
     } finally {
       await admin2.end();
+    }
+  });
+});
+
+describe('trends and news feeds', () => {
+  it('reads RSS and Google Trends feeds as plain text with safe links', async () => {
+    const { NEWS_RSS, TRENDS_RSS } = await import('../../../scripts/e2e/feed-stub');
+    const news = parseFeed(NEWS_RSS);
+    expect(news.items).toHaveLength(2);
+    expect(news.items[0].summary).toBe('The agency published new guidance & FAQs.');
+    expect(news.items[1].link).toBeNull(); // javascript: links are dropped
+    const trends = parseFeed(TRENDS_RSS).items[0];
+    expect(trends).toMatchObject({ title: 'health card', traffic: '20000+' });
+    expect(trends.related[0]).toMatchObject({ title: 'Province extends health card cover', source: 'Example News' });
+    expect(() => parseFeed('<html><body>hi</body></html>')).toThrow(/not an RSS/);
+    expect(plain('a &#39;b&#x27; &lt;c&gt;', 50)).toBe("a 'b' <c>");
+  });
+
+  it('adds sources, refuses private addresses and non-feeds, and turns a story into a sourced draft', async () => {
+    const { server, origin } = await startFeedStub();
+    const before = process.env.FEED_TEST_ORIGIN;
+    try {
+      // Without the test origin, a local address is refused like any private network.
+      expect((await owner.post(`/orgs/${orgA}/workspaces/${wsA}/feeds`, { kind: 'news', url: `${origin}/news.xml` })).statusCode).toBe(400);
+      process.env.FEED_TEST_ORIGIN = origin;
+      expect((await owner.post(`/orgs/${orgA}/workspaces/${wsA}/feeds`, { kind: 'news', url: `${origin}/page` })).json().error.message).toMatch(/not an RSS/);
+      expect((await owner.post(`/orgs/${orgA}/workspaces/${wsA}/feeds`, { kind: 'news', url: 'http://169.254.169.254/latest' })).statusCode).toBe(400);
+      expect((await owner.post(`/orgs/${orgA}/workspaces/${wsA}/feeds`, { kind: 'trends', geo: 'P1' })).statusCode).toBe(400);
+      const added = await owner.post(`/orgs/${orgA}/workspaces/${wsA}/feeds`, { kind: 'news', url: `${origin}/moved` }); // follows a redirect on the same test origin
+      expect(added.statusCode, added.body).toBe(200);
+      expect(added.json()).toMatchObject({ added: 2, feed: { name: 'Billing Weekly', kind: 'news', lastError: null } });
+      const feedId = added.json().feed.id;
+      expect((await owner.post(`/orgs/${orgA}/feeds/${feedId}/refresh`)).json().added).toBe(0); // no duplicates
+
+      const stories = (await owner.get(`/orgs/${orgA}/workspaces/${wsA}/stories?kind=news`)).json().stories;
+      expect(stories.map((s: any) => s.title)).toEqual(['CMS updates telehealth billing guidance', 'Clinics report fewer denials after eligibility checks']);
+      const story = stories[0];
+      const draft = await owner.post(`/orgs/${orgA}/stories/${story.id}/draft`, { platform: 'linkedin', withAi: false });
+      expect(draft.statusCode, draft.body).toBe(200);
+      expect(draft.json().post).toMatchObject({ status: 'idea', contentType: 'news', linkUrl: 'https://example.org/news/telehealth', title: story.title });
+      const full = (await owner.get(`/orgs/${orgA}/posts/${draft.json().post.id}`)).json();
+      expect(JSON.stringify(full)).toContain('Check the source before this is published');
+      expect((await owner.get(`/orgs/${orgA}/workspaces/${wsA}/stories?kind=news`)).json().stories[0]).toMatchObject({ status: 'used', postId: draft.json().post.id });
+
+      const hidden = await owner.post(`/orgs/${orgA}/stories/${stories[1].id}/dismiss`, {});
+      expect(hidden.json().story.status).toBe('dismissed');
+      expect((await owner.get(`/orgs/${orgA}/workspaces/${wsA}/stories`)).json().stories).toHaveLength(1);
+
+      // The worker checks due feeds by itself.
+      const admin = await adminDb();
+      try { await admin.query("update feed_sources set last_fetched_at = now() - interval '2 hours' where id = $1", [feedId]); } finally { await admin.end(); }
+      const scan = await feedScan();
+      expect(scan.checked).toBeGreaterThanOrEqual(1);
+
+      // Turning a source off hides its stories; nothing is deleted.
+      expect((await owner.patch(`/orgs/${orgA}/feeds/${feedId}`, { enabled: false })).json().feed.enabled).toBe(false);
+      expect((await owner.get(`/orgs/${orgA}/workspaces/${wsA}/stories`)).json().stories).toHaveLength(0);
+      expect((await owner.patch(`/orgs/${orgA}/feeds/${feedId}`, { enabled: true })).statusCode).toBe(200);
+    } finally {
+      if (before === undefined) delete process.env.FEED_TEST_ORIGIN; else process.env.FEED_TEST_ORIGIN = before;
+      server.close();
     }
   });
 });

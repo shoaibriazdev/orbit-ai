@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "@aisos/core": "*",
+    "fast-xml-parser": "^5.12.1",
     "pg": "^8.13.1",
     "tsx": "^4.19.2"
   }

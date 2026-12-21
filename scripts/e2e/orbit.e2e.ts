@@ -286,6 +286,24 @@ test('social accounts connect by logging in, not by typing an ID', async ({ app:
   await expect(card('LinkedIn').getByText('Test Person')).toHaveCount(0);
 });
 
+test('a news feed becomes a sourced draft written by AI, and Claude can read it', async ({ app: page }) => {
+  await choose(page, 'Healthrix');
+  await page.goto('/trends?tab=feeds');
+  await page.getByLabel('Any RSS or Atom feed').fill('http://127.0.0.1:4097/news.xml');
+  await page.getByRole('button', { name: 'Add' }).nth(2).click();
+  await expect(page.getByText('Billing Weekly')).toBeVisible();
+  await page.getByRole('tab', { name: 'News' }).click();
+  await expect(page.getByText('Check every story before it goes out')).toBeVisible();
+  const card = page.getByRole('listitem').filter({ hasText: 'CMS updates telehealth billing guidance' });
+  await page.screenshot({ path: `${shots}flow-news.png` });
+  await card.getByRole('button', { name: 'Make a draft' }).click();
+  await expect(card.getByText('Draft made')).toBeVisible({ timeout: 90_000 });
+  await card.getByRole('button', { name: 'Open the draft' }).click();
+  const box = page.getByRole('dialog').filter({ hasText: 'CMS updates telehealth billing guidance' });
+  await expect(box.getByRole('textbox', { name: /^Caption/ })).not.toHaveValue('');
+  await page.screenshot({ path: `${shots}flow-news-draft.png` });
+});
+
 test('Claude connects through the Orbit plugin and writes drafts, but cannot approve', async ({ app: page }) => {
   test.setTimeout(240_000);
   await page.goto('/settings?tab=claude');
@@ -326,6 +344,8 @@ test('Claude connects through the Orbit plugin and writes drafts, but cannot app
     expect(up.error, up.text).toBe(false);
     expect((await tool('update_post', { postId: draft.data.id, mediaIds: [up.data.mediaId] })).error).toBe(false);
     expect((await tool('list_posts', { company: 'Healthrix', search: `From Claude ${stamp}` })).data[0].status).toBe('draft'); // the edit sent it back
+    const stories = await tool('list_trends_and_news', { company: 'Healthrix', kind: 'news' });
+    expect(stories.text).toMatch(/Billing Weekly|telehealth/);
   } finally { await mcp.close(); }
 
   // The person still approves it in Orbit, and can take Claude's access away.

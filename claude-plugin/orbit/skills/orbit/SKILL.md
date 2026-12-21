@@ -16,6 +16,7 @@ Orbit is the person's own social media dashboard. The `orbit` tools act as the p
 - Healthrix and other healthcare companies: no medical advice, no patient details, no promises of results.
 - News companies: every news claim needs a named source. A person verifies it in Orbit before it is published.
 - Save with `create_post`. Several posts at once: `start_campaign` lets Orbit's own AI write them in the background.
+- Trends and news: `list_trends_and_news`, then `draft_from_story`. Give the source; a feed can be wrong.
 - Carousels: `make_carousel`. Pictures: `make_image`, or `find_free_images` and `import_free_image` with the licence kept.
 
 ## Video editing

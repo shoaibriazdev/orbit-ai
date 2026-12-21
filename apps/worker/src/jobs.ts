@@ -1,4 +1,4 @@
-import { refreshSocial, refreshYoutube, withGlobal, withTenant, writeAudit } from '@aisos/db';
+import { refreshFeed, refreshSocial, refreshYoutube, withGlobal, withTenant, writeAudit } from '@aisos/db';
 import { platform } from '@aisos/core';
 import { notify, runCampaign } from '@aisos/engine';
 import { assertAutopilotAllowed, AutopilotStoppedError } from './guards';
@@ -16,6 +16,19 @@ export async function tokenRefreshScan(): Promise<{ scanned: number; markedRecon
     }
   }
   return { scanned: due.length, markedReconnect: marked };
+}
+
+/** Reads public trend and news feeds. Stories only become drafts when a person or Claude asks. */
+export async function feedScan(): Promise<{ checked: number; added: number; failed: number }> {
+  const due = await withGlobal(async (db) => (await db.query('select * from due_feeds()')).rows);
+  let added = 0;
+  let failed = 0;
+  for (const d of due) {
+    const r = await withTenant(d.org_id, (db) => refreshFeed(db, d.source_id));
+    added += r.added;
+    if (r.error) failed++;
+  }
+  return { checked: due.length, added, failed };
 }
 
 /** Posts whose time has come. Nothing is published by itself: people get a reminder to publish by hand. */

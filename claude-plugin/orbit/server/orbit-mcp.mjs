@@ -21940,4 +21940,36 @@ server.registerTool("upload_media", {
   const r = await orbit.upload(co.orgId, co.id, path, { license, tags });
   return { mediaId: r.asset?.id, file: r.asset?.filename, kind: r.asset?.kind };
 }));
+server.registerTool("list_trends_and_news", {
+  title: "Trends and news",
+  annotations: READ,
+  description: "What people search for now (Google Trends) and news stories from the company's feeds. Feeds can be wrong: always give the source, and never present a story as confirmed.",
+  inputSchema: { company: companyArg, kind: external_exports.enum(["trends", "news"]).optional(), search: external_exports.string().max(100).optional(), limit: external_exports.number().int().min(1).max(100).default(30) }
+}, run(async ({ company: c, kind, search, limit }) => {
+  const co = await company(c);
+  const q = new URLSearchParams({ limit: String(limit) });
+  if (kind) q.set("kind", kind);
+  if (search) q.set("q", search);
+  const { stories } = await orbit.call("GET", `/orgs/${co.orgId}/workspaces/${co.id}/stories?${q}`);
+  if (!stories.length) return "No stories yet. A person adds sources in Orbit under Trends & News, Sources.";
+  return stories.map((s) => ({ id: s.id, kind: s.kind, title: s.title, summary: s.summary, source: s.publisher ?? s.sourceName, link: s.link, searches: s.traffic, related: s.related, publishedAt: s.publishedAt, draftPostId: s.postId }));
+}));
+server.registerTool("draft_from_story", {
+  title: "Draft a post from a story",
+  annotations: WRITE,
+  description: "Turns a trend or news story into a draft post with its source link. With AI, Orbit writes it from the story only. A person checks the source before it is approved.",
+  inputSchema: { storyId: external_exports.string().uuid(), platform, withAi: external_exports.boolean().default(true), angle: external_exports.string().max(300).optional() }
+}, run(async ({ storyId, ...b }) => {
+  const orgs = [...new Set((await companies()).map((c) => c.orgId))];
+  let last = null;
+  for (const o of orgs) {
+    try {
+      return brief((await orbit.call("POST", `/orgs/${o}/stories/${storyId}/draft`, b)).post);
+    } catch (e) {
+      last = e;
+      if (!/\(404/.test(last.message)) throw last;
+    }
+  }
+  throw last ?? new Error("Story not found");
+}));
 await server.connect(new StdioServerTransport());
