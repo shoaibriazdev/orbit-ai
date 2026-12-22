@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Fragment, type ReactNode } from 'react';
 import { Check, Film, ImageIcon, Loader2, MessageSquarePlus, RefreshCw, Send, Sparkles, X, XCircle } from 'lucide-react';
 import { MediaPicker, type Asset } from './media-picker';
-import { Alert, Button, IconButton, Textarea, cn } from '@/components/ui';
+import { Alert, Button, IconButton, Select, Textarea, cn } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
 
@@ -72,6 +72,15 @@ export function ClaudePanel({ open, onClose }: { open: boolean; onClose: () => v
     return () => window.removeEventListener('orbit-assistant', fill);
   }, []);
   const stop = useRef<AbortController | null>(null);
+  const [mode, setMode] = useState<'full' | 'orbit'>('full');
+  const [model, setModel] = useState<'default' | 'opus' | 'sonnet' | 'haiku'>('default');
+  useEffect(() => {
+    const m = localStorage.getItem('orbit-claude-mode'); if (m === 'full' || m === 'orbit') setMode(m);
+    const d = localStorage.getItem('orbit-claude-model'); if (d === 'default' || d === 'opus' || d === 'sonnet' || d === 'haiku') setModel(d);
+  }, []);
+  const pickMode = (v: 'full' | 'orbit') => { setMode(v); localStorage.setItem('orbit-claude-mode', v); };
+  const pickModel = (v: typeof model) => { setModel(v); localStorage.setItem('orbit-claude-model', v); };
+  const fullNow = !!status?.full && mode === 'full';
 
   const check = async () => {
     setStatus(null);
@@ -98,7 +107,7 @@ export function ClaudePanel({ open, onClose }: { open: boolean; onClose: () => v
       const res = await fetch(`/api/orgs/${orgId}/claude-local/chat`, {
         method: 'POST', credentials: 'same-origin', signal: ctrl.signal,
         headers: { 'x-aisos-csrf': '1', 'content-type': 'application/json' },
-        body: JSON.stringify({ message, sessionId: session ?? undefined, workspaceId: companyId ?? undefined }),
+        body: JSON.stringify({ message, sessionId: session ?? undefined, workspaceId: companyId ?? undefined, mode, model }),
       });
       if (!res.ok || !res.body) {
         const j = await res.json().catch(() => null);
@@ -177,9 +186,9 @@ export function ClaudePanel({ open, onClose }: { open: boolean; onClose: () => v
             </Alert>
           ) : items.length === 0 ? (
             <div className="space-y-2 text-zinc-600 dark:text-zinc-400">
-              {status.full
+              {fullNow
                 ? <p className="rounded-lg bg-brand-50 px-3 py-2 text-brand-800 dark:bg-brand-950/40 dark:text-brand-200"><strong>Full mode on this PC.</strong> Like Claude itself, it can also make and change files and run programs (FFmpeg, Python) in its work folder, so it can edit videos and pictures, write documents and more. It never deletes; it moves things to an archive folder.</p>
-                : <p className="rounded-lg bg-zinc-100 px-3 py-2 dark:bg-ink-800">Opened through the website, so it works with Orbit's tools and the web only. Open Orbit on the PC itself (http://localhost:3000) for full mode with files and programs.</p>}
+                : <p className="rounded-lg bg-zinc-100 px-3 py-2 dark:bg-ink-800">{status.full ? 'Orbit only: it works with Orbit\'s tools and the web. Choose Full below for files and programs.' : 'Opened through the website, so it works with Orbit\'s tools and the web only. Open Orbit on the PC itself (http://localhost:3000) for full mode with files and programs.'}</p>}
               <p>Tell the assistant what to do{company ? ` for ${company.name}` : ''}. It works in Orbit with Orbit's own tools, and it can search the web.</p>
               <p>For example: “Is hafte ke liye 3 LinkedIn post ke draft bana do” or “Aaj ke trends se ek post likho”.</p>
               <p>To show it a picture, press <strong>Add picture</strong>. For video: press <strong>Add video</strong>, choose or upload the raw video, and write how to edit it, for example “Reel bana do, umm aaa hata do, Urdu captions, shuru mein title”.</p>
@@ -212,6 +221,20 @@ export function ClaudePanel({ open, onClose }: { open: boolean; onClose: () => v
         <div ref={end} />
       </div>
       <form className="shrink-0 border-t border-zinc-200 p-3 dark:border-ink-700" onSubmit={(e) => { e.preventDefault(); void send(); }}>
+        {status?.available && (
+          <div className="mb-2 flex gap-2">
+            <Select aria-label="Mode" className="h-8 flex-1 py-0 text-xs" value={status.full ? mode : 'orbit'} disabled={busy || !status.full} onChange={(e) => pickMode(e.target.value as 'full' | 'orbit')}>
+              <option value="full">Full: files, programs, web, Orbit</option>
+              <option value="orbit">Orbit only: Orbit tools and web</option>
+            </Select>
+            <Select aria-label="Model" className="h-8 w-36 py-0 text-xs" value={model} disabled={busy} onChange={(e) => pickModel(e.target.value as typeof model)}>
+              <option value="default">Model: your default</option>
+              <option value="opus">Opus (smartest)</option>
+              <option value="sonnet">Sonnet (balanced)</option>
+              <option value="haiku">Haiku (fastest)</option>
+            </Select>
+          </div>
+        )}
         <Textarea aria-label="Message to the assistant" className="min-h-20" value={text} disabled={!status?.available} maxLength={20000}
           placeholder={status?.available ? 'Ask Orbit AI Assistant' : ''} onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(); } }} />

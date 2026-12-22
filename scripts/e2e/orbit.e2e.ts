@@ -317,11 +317,16 @@ test('the Claude panel inside Orbit writes a draft with Claude Code on this PC, 
   const statusUrl = `/api/orgs/${me.orgs[0].id}/claude-local/status`;
   expect((await (await page.request.get(statusUrl)).json()).full).toBe(true);
   expect((await (await page.request.get(statusUrl, { headers: { 'cf-ray': 'test', 'cf-connecting-ip': '203.0.113.9' } })).json()).full).toBe(false);
+  // The person picks the model; Full mode gives Claude files and programs as well
+  await panel.getByLabel('Model', { exact: true }).selectOption('haiku');
+  await expect(panel.getByLabel('Model', { exact: true })).toHaveValue('haiku');
+  await expect(panel.getByLabel('Mode', { exact: true })).toHaveValue('full');
   await box.fill(`Panel draft ${stamp}`);
   await box.press('Enter');
   await expect(panel.getByText('Writing a draft')).toBeVisible();
   await expect(panel.getByText(`Draft bana diya: Panel draft ${stamp} (draft).`)).toBeVisible({ timeout: 60_000 });
   await expect(panel.locator('strong', { hasText: 'Next:' })).toBeVisible(); // Markdown bold is shown as bold, not as stars
+  await expect(panel.getByText('Model: haiku. Tools: Bash,Read,Write,Edit,Glob,Grep,WebSearch,WebFetch.')).toBeVisible();
   await box.fill(`approve Panel draft ${stamp}`);
   await box.press('Enter');
   await expect(panel.getByText('Approve ka button aap ko dikha diya hai. Faisla aap ka hai.')).toBeVisible({ timeout: 60_000 });

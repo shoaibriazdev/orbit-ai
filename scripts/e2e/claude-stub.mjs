@@ -65,7 +65,7 @@ if (attached && /Attached image/.test(message)) {
   reply = `Calendar khol diya. Is mahine ${d.data.totals?.created ?? 0} post bane.`;
 } else {
   const r = await call('create_post', { company: companyName, platform: 'linkedin', title: message.slice(0, 80), caption: 'Check coverage before every visit.' });
-  reply = `Draft bana diya: ${r.data.title} (${r.data.status}).\n**Next:** review it in Orbit.`;
+  reply = `Draft bana diya: ${r.data.title} (${r.data.status}).\nModel: ${opt('--model') ?? 'default'}. Tools: ${opt('--tools') || 'none'}.\n**Next:** review it in Orbit.`;
 }
 // Like the real Claude Code with --include-partial-messages: the words come first, then the whole answer.
 const half = Math.ceil(reply.length / 2);
