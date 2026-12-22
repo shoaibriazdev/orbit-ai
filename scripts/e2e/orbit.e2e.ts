@@ -468,6 +468,19 @@ test('Video Studio makes a reel, Automation Builder saves a rule, and Claude can
   await panel.getByRole('button', { name: 'Add video' }).click();
   await page.getByRole('dialog').getByRole('button', { name: `▶ clip-${stamp}.mp4`, exact: true }).click();
   await expect(box).toHaveValue(new RegExp(`\\[Attached video: clip-${stamp}\\.mp4, mediaId `));
+  await box.fill('');
+  // Add picture: the assistant looks at the picture itself
+  await panel.getByRole('button', { name: 'Add picture' }).click();
+  await page.getByRole('dialog').locator('button:has(img)').first().click();
+  await expect(box).toHaveValue(/\[Attached image: .+, mediaId /);
+  await box.press('Enter');
+  await expect(panel.getByText('Looking at the picture')).toBeVisible({ timeout: 60_000 });
+  await expect(panel.getByText(/Tasveer dekh li/)).toBeVisible({ timeout: 60_000 });
+  await expect(panel.getByText(/Tasveer dekh li/)).toHaveCount(1); // the live words became one answer, not two
+  // The chat stays after a page reload
+  await page.reload();
+  await page.getByRole('button', { name: 'Orbit AI Assistant' }).click();
+  await expect(panel.getByText(/Video dekh li/)).toBeVisible();
   await panel.getByRole('button', { name: 'Close the assistant' }).click();
 
   await page.goto('/voice');

@@ -421,6 +421,18 @@ function slim(r: any) {
 const SPAN_IN = z.object({ start: z.number().min(0), end: z.number().positive() });
 const HEX = z.string().regex(/^#[0-9a-fA-F]{6}$/).describe('Colour like #FFFFFF');
 
+server.registerTool('look_at_picture', {
+  title: 'Look at a picture', annotations: READ,
+  description: 'Shows you a picture from the media library (for example one the person attached, or a post image), so you can describe it, check it or plan changes to it.',
+  inputSchema: { company: companyArg, mediaId: z.string().uuid() },
+}, async ({ company: c, mediaId }) => {
+  try {
+    const co = await company(c);
+    const { picture, ...info } = await orbit.call<any>('POST', `/orgs/${co.orgId}/workspaces/${co.id}/image/look`, { mediaId });
+    return { content: [{ type: 'text' as const, text: JSON.stringify(info) }, { type: 'image' as const, data: picture, mimeType: 'image/jpeg' }] };
+  } catch (e) { return fail(e); }
+});
+
 server.registerTool('look_at_video', {
   title: 'Look at a video', annotations: READ,
   description: 'Shows you a video: its length, size and whether it has sound, plus one picture made of labelled stills (the time is written on each). Use start and end to look closer at one part. Use it with transcribe_video before planning an edit.',

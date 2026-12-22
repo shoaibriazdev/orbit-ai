@@ -9,7 +9,7 @@ import { saveAsset } from '../lib/assets';
 import { badRequest, forbidden, HttpError, notFound } from '../lib/errors';
 import { absolutePath } from '../lib/storage';
 import { assertCompany, getWorkspace, orgAccess, parseUuid, tenant, type OrgContext } from '../lib/tenancy';
-import { baseRanges, captionsSrt, contactSheet, EDIT, subtract, wordHoles, ffmpeg, ffmpegAvailable, listVoices, pickMoments, probe, render, speak, speechRanges, transcribe, transcriptionAvailable, type EditSpec, type Segment } from '../lib/video';
+import { baseRanges, captionsSrt, contactSheet, stillPicture, EDIT, subtract, wordHoles, ffmpeg, ffmpegAvailable, listVoices, pickMoments, probe, render, speak, speechRanges, transcribe, transcriptionAvailable, type EditSpec, type Segment } from '../lib/video';
 import { mapAsset } from './media';
 
 /**
@@ -172,6 +172,19 @@ export async function studioRoutes(app: FastifyInstance) {
     try {
       const sheet = await contactSheet(dir, path, times);
       return { file: src.filename, duration: Number(info.duration.toFixed(2)), width: info.width, height: info.height, hasSound: info.hasAudio, times, sheet: sheet.toString('base64') };
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  app.post(`${base}/image/look`, { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req) => {
+    const ctx = await orgAccess(req, (req.params as any).orgId, 'media.read');
+    const b = z.object({ mediaId: z.string().uuid() }).parse(req.body);
+    const src = await loadAsset(ctx, (req.params as any).wsId, b.mediaId, ['image']);
+    const dir = await mkdtemp(join(tmpdir(), 'orbit-look-'));
+    try {
+      const picture = await stillPicture(dir, absolutePath(src.storage_key));
+      return { file: src.filename, width: src.width ?? null, height: src.height ?? null, picture: picture.toString('base64') };
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

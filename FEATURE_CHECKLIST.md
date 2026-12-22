@@ -31,6 +31,7 @@
 | Posting by itself to social accounts | Not built |
 | Video Studio: trim, cut pauses, captions, reframe, title, logo, music, voiceover | Tested (API and browser test make a real video) |
 | Edit a video by asking the AI Assistant: it looks at the video, listens, plans and edits | Tested with the stand-in |
+| AI Assistant searches the web, looks at attached pictures, writes live and keeps the chat after reload | Tested with the stand-in |
 | Reels & Shorts from a long video | Built, same engine as Video Studio |
 | Voice Studio | Tested with the English Windows voices; no Urdu voice on this PC; no voice cloning |
 | Orbit AI Assistant edits videos, makes Shorts, voiceovers and rules | Tested through the plugin's own server |

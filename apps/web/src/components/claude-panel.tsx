@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Fragment, type ReactNode } from 'react';
-import { Check, Film, Loader2, MessageSquarePlus, RefreshCw, Send, Sparkles, X, XCircle } from 'lucide-react';
+import { Check, Film, ImageIcon, Loader2, MessageSquarePlus, RefreshCw, Send, Sparkles, X, XCircle } from 'lucide-react';
 import { MediaPicker, type Asset } from './media-picker';
 import { Alert, Button, IconButton, Textarea, cn } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -12,7 +12,7 @@ import { useSession } from '@/lib/session';
 interface Status { available: boolean; installed: boolean; loggedIn: boolean; reason: string | null; ownerOnly?: boolean }
 type Item =
   | { kind: 'you'; text: string }
-  | { kind: 'claude'; text: string }
+  | { kind: 'claude'; text: string; live?: boolean }
   | { kind: 'tool'; id: string; name: string; state: 'busy' | 'ok' | 'failed' }
   | { kind: 'note'; text: string; error?: boolean }
   | { kind: 'confirm'; id: string; postId: string; action: 'approve' | 'schedule' | 'verify'; scheduledAt?: string; reason: string; state: 'open' | 'busy' | 'done' | 'no'; result?: string };
@@ -24,10 +24,11 @@ const LABEL: Record<string, string> = {
   find_free_images: 'Searching free pictures', import_free_image: 'Saving a free picture', list_media: 'Looking at media', upload_media: 'Uploading a file',
   list_trends_and_news: 'Reading trends and news', draft_from_story: 'Drafting from a story', dashboard: 'Reading the dashboard', notifications: 'Reading notifications', list_campaigns: 'Looking at campaigns',
   search_orbit: 'Searching Orbit', rewrite_post_part: 'Rewriting with AI', copy_post: 'Copying a post', move_posts: 'Moving posts in the calendar', edit_image: 'Editing a picture',
-  add_company_fact: 'Saving a company fact', add_news_source: 'Adding a news source', open_page: 'Opening a page', remove_item: 'Removing to the archive', edit_video: 'Editing a video', look_at_video: 'Looking at the video', make_shorts: 'Making short clips', transcribe_video: 'Listening to a video', make_voiceover: 'Making a voiceover',
+  add_company_fact: 'Saving a company fact', add_news_source: 'Adding a news source', open_page: 'Opening a page', remove_item: 'Removing to the archive', edit_video: 'Editing a video', look_at_video: 'Looking at the video', look_at_picture: 'Looking at the picture', WebSearch: 'Searching the web', WebFetch: 'Reading a web page', make_shorts: 'Making short clips', transcribe_video: 'Listening to a video', make_voiceover: 'Making a voiceover',
   list_voices: 'Checking voices', check_job: 'Checking the video job', list_automations: 'Looking at rules', create_automation: 'Making a rule', update_automation: 'Changing a rule', restore_item: 'Restoring from the archive', list_removed: 'Looking in the archive', ask_to_confirm: 'Asking you to confirm',
 };
 const KEY = 'orbit-claude-session';
+const ITEMS = 'orbit-claude-items';
 const PAGES: Record<string, string> = {
   overview: '/overview', content: '/content', calendar: '/calendar', approvals: '/approvals', queue: '/queue', generate: '/generate', carousels: '/carousels', images: '/images',
   media: '/media', trends: '/trends', news: '/trends?tab=news', analytics: '/analytics', brand: '/brand', companies: '/companies', accounts: '/accounts',
@@ -60,9 +61,9 @@ export function ClaudePanel({ open, onClose }: { open: boolean; onClose: () => v
   const [busy, setBusy] = useState(false);
   const [session, setSession] = useState<string | null>(null);
   const end = useRef<HTMLDivElement>(null);
-  const [picker, setPicker] = useState(false);
+  const [picker, setPicker] = useState<null | 'video' | 'image'>(null);
   const attach = (a: Asset) => {
-    setPicker(false);
+    setPicker(null);
     setText((t) => `${t.trim() ? `${t.trim()}\n` : ''}[Attached ${a.kind}: ${a.filename}, mediaId ${a.id}]\n`);
   };
   useEffect(() => { // a page asked to open the assistant with a message ready
@@ -77,7 +78,13 @@ export function ClaudePanel({ open, onClose }: { open: boolean; onClose: () => v
     try { setStatus(await api<Status>(`/orgs/${orgId}/claude-local/status`)); } catch (e) { setStatus({ available: false, installed: false, loggedIn: false, reason: (e as Error).message }); }
   };
   useEffect(() => { if (open && orgId && !status) void check(); }, [open, orgId]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { setSession(sessionStorage.getItem(KEY)); }, []);
+  useEffect(() => { // the chat stays after a page reload, until New chat
+    setSession(sessionStorage.getItem(KEY));
+    try { const saved = JSON.parse(sessionStorage.getItem(ITEMS) ?? '[]'); if (Array.isArray(saved)) setItems(saved); } catch { /* ignore */ }
+  }, []);
+  useEffect(() => {
+    if (items.length) sessionStorage.setItem(ITEMS, JSON.stringify(items.slice(-200).map((it) => (it.kind === 'claude' ? { ...it, live: false } : it.kind === 'tool' && it.state === 'busy' ? { ...it, state: 'failed' } : it))));
+  }, [items]);
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [items]);
 
   const add = (i: Item) => setItems((x) => [...x, i]);
@@ -111,8 +118,16 @@ export function ClaudePanel({ open, onClose }: { open: boolean; onClose: () => v
           const e = JSON.parse(chunk.slice(6));
           if (e.type === 'session' && e.id) { setSession(e.id); sessionStorage.setItem(KEY, e.id); }
           if (e.type === 'text') add({ kind: 'claude', text: e.text });
+          if (e.type === 'delta') setItems((x) => { // the words appear while Claude writes them
+            const last = x[x.length - 1];
+            return last?.kind === 'claude' && last.live ? [...x.slice(0, -1), { ...last, text: last.text + e.text }] : [...x, { kind: 'claude', text: e.text, live: true }];
+          });
+          if (e.type === 'text_final') setItems((x) => {
+            const i = x.map((it) => it.kind === 'claude' && it.live).lastIndexOf(true);
+            return i >= 0 ? x.map((it, j) => (j === i ? { kind: 'claude', text: e.text } : it)) : [...x, { kind: 'claude', text: e.text }];
+          });
           if (e.type === 'note') add({ kind: 'note', text: e.text });
-          if (e.type === 'tool') add({ kind: 'tool', id: e.id, name: e.name, state: 'busy' });
+          if (e.type === 'tool') setItems((x) => [...x.map((it) => (it.kind === 'claude' && it.live ? { ...it, live: false } : it)), { kind: 'tool', id: e.id, name: e.name, state: 'busy' }]);
           if (e.type === 'tool' && e.name === 'open_page' && e.input) {
             const inp = e.input as { page: string; postId?: string; carouselId?: string; company?: string };
             const target = inp.company ? companies.find((c) => c.id === inp.company || c.name.toLowerCase().includes(inp.company!.toLowerCase())) : undefined;
@@ -128,7 +143,7 @@ export function ClaudePanel({ open, onClose }: { open: boolean; onClose: () => v
     } catch (e) {
       if ((e as Error).name !== 'AbortError') add({ kind: 'note', text: (e as Error).message, error: true });
     } finally {
-      setItems((x) => x.map((it) => (it.kind === 'tool' && it.state === 'busy' ? { ...it, state: 'failed' } : it)));
+      setItems((x) => x.map((it) => (it.kind === 'tool' && it.state === 'busy' ? { ...it, state: 'failed' } : it.kind === 'claude' && it.live ? { ...it, live: false } : it)));
       setBusy(false); stop.current = null;
     }
   };
@@ -142,7 +157,7 @@ export function ClaudePanel({ open, onClose }: { open: boolean; onClose: () => v
       set({ state: 'done', result: it.action === 'approve' ? 'Approved by you.' : it.action === 'schedule' ? 'Scheduled by you.' : 'Marked as checked by you.' });
     } catch (e) { set({ state: 'open', result: (e as Error).message }); }
   };
-  const fresh = () => { setItems([]); setSession(null); sessionStorage.removeItem(KEY); };
+  const fresh = () => { setItems([]); setSession(null); sessionStorage.removeItem(KEY); sessionStorage.removeItem(ITEMS); };
 
   if (!open) return null;
   return (
@@ -162,9 +177,9 @@ export function ClaudePanel({ open, onClose }: { open: boolean; onClose: () => v
             </Alert>
           ) : items.length === 0 ? (
             <div className="space-y-2 text-zinc-600 dark:text-zinc-400">
-              <p>Tell the assistant what to do{company ? ` for ${company.name}` : ''}. It works in Orbit with Orbit's own tools.</p>
+              <p>Tell the assistant what to do{company ? ` for ${company.name}` : ''}. It works in Orbit with Orbit's own tools, and it can search the web.</p>
               <p>For example: “Is hafte ke liye 3 LinkedIn post ke draft bana do” or “Aaj ke trends se ek post likho”.</p>
-              <p>For video: press <strong>Add video</strong>, choose or upload the raw video, and write how to edit it, for example “Reel bana do, umm aaa hata do, Urdu captions, shuru mein title”.</p>
+              <p>To show it a picture, press <strong>Add picture</strong>. For video: press <strong>Add video</strong>, choose or upload the raw video, and write how to edit it, for example “Reel bana do, umm aaa hata do, Urdu captions, shuru mein title”.</p>
               <p className="text-xs">It can write and edit drafts, but approving, scheduling and publishing stay with you. It runs on Claude Code on this PC, with your own Claude plan.</p>
             </div>
           ) : items.map((it, i) => (
@@ -194,16 +209,19 @@ export function ClaudePanel({ open, onClose }: { open: boolean; onClose: () => v
         <div ref={end} />
       </div>
       <form className="shrink-0 border-t border-zinc-200 p-3 dark:border-ink-700" onSubmit={(e) => { e.preventDefault(); void send(); }}>
-        <Textarea aria-label="Message to the assistant" className="min-h-20" value={text} disabled={!status?.available} maxLength={4000}
+        <Textarea aria-label="Message to the assistant" className="min-h-20" value={text} disabled={!status?.available} maxLength={20000}
           placeholder={status?.available ? 'Ask Orbit AI Assistant' : ''} onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(); } }} />
         <div className="mt-2 flex justify-end gap-2">
-          {companyId && <Button type="button" size="sm" variant="ghost" className="mr-auto" disabled={!status?.available || busy} onClick={() => setPicker(true)}><Film className="h-3.5 w-3.5" /> Add video</Button>}
+          {companyId && <div className="mr-auto flex gap-1">
+            <Button type="button" size="sm" variant="ghost" disabled={!status?.available || busy} onClick={() => setPicker('image')}><ImageIcon className="h-3.5 w-3.5" /> Add picture</Button>
+            <Button type="button" size="sm" variant="ghost" disabled={!status?.available || busy} onClick={() => setPicker('video')}><Film className="h-3.5 w-3.5" /> Add video</Button>
+          </div>}
           {busy && <Button type="button" size="sm" variant="ghost" onClick={() => stop.current?.abort()}>Stop</Button>}
           <Button type="submit" size="sm" disabled={!status?.available || busy || !text.trim()}><Send className="h-3.5 w-3.5" /> Send</Button>
         </div>
       </form>
-      {companyId && <MediaPicker open={picker} onClose={() => setPicker(false)} workspaceId={companyId} kind="video" title="Choose or upload a video" onPick={attach} />}
+      {companyId && <MediaPicker open={picker !== null} onClose={() => setPicker(null)} workspaceId={companyId} kind={picker ?? 'image'} title={picker === 'video' ? 'Choose or upload a video' : 'Choose or upload a picture'} onPick={attach} />}
     </aside>
   );
 }

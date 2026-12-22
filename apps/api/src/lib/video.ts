@@ -346,6 +346,12 @@ export async function contactSheet(dir: string, path: string, times: number[]): 
   return readFile(join(dir, 'sheet.jpg'));
 }
 
+/** One picture, made smaller (longest side 1280) as a JPEG, so the assistant can look at it. */
+export async function stillPicture(dir: string, path: string): Promise<Buffer> {
+  await run('ffmpeg', ['-nostdin', '-hide_banner', '-v', 'error', '-y', '-i', path, '-frames:v', '1', '-vf', "scale='min(1280,iw)':'min(1280,ih)':force_original_aspect_ratio=decrease", '-q:v', '4', 'look.jpg'], { cwd: dir, timeout: 60_000, windowsHide: true });
+  return readFile(join(dir, 'look.jpg'));
+}
+
 /** Number of -i inputs in an argument list. */
 function countInputs(args: string[]): number {
   return args.filter((a) => a === '-i').length;

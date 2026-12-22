@@ -31,7 +31,11 @@ const system = opt('--append-system-prompt') ?? '';
 const companyName = system.match(/company "([^"]+)"/)?.[1];
 let reply;
 const attached = message.match(/mediaId ([0-9a-f-]{36})/)?.[1];
-if (attached) {
+if (attached && /Attached image/.test(message)) {
+  const look = await call('look_at_picture', { company: companyName, mediaId: attached });
+  if (look.raw.content?.[1]?.type !== 'image') throw new Error('look_at_picture must return a picture');
+  reply = `Tasveer dekh li: ${look.data.file}.`;
+} else if (attached) {
   const look = await call('look_at_video', { company: companyName, mediaId: attached, pictures: 4 });
   if (look.raw.content?.[1]?.type !== 'image') throw new Error('look_at_video must return a picture');
   const len = look.data.duration;
@@ -63,6 +67,9 @@ if (attached) {
   const r = await call('create_post', { company: companyName, platform: 'linkedin', title: message.slice(0, 80), caption: 'Check coverage before every visit.' });
   reply = `Draft bana diya: ${r.data.title} (${r.data.status}).\n**Next:** review it in Orbit.`;
 }
+// Like the real Claude Code with --include-partial-messages: the words come first, then the whole answer.
+const half = Math.ceil(reply.length / 2);
+for (const part of [reply.slice(0, half), reply.slice(half)]) out({ type: 'stream_event', session_id: session, event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: part } } });
 out({ type: 'assistant', session_id: session, message: { model: 'stub', content: [{ type: 'text', text: reply }] } });
 out({ type: 'result', subtype: 'success', is_error: false, result: reply, session_id: session });
 await mcp.close();

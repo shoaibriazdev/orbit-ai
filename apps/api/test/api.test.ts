@@ -647,6 +647,15 @@ describe('Video Studio, Voice Studio and Automation Builder', () => {
     const list = (await owner.get(`/orgs/${orgA}/workspaces/${wsA}/media?kind=video`)).json().assets.map((a: any) => a.id);
     expect(list).toEqual(expect.arrayContaining([src.id, job.result.video.id])); // the original is kept
 
+    // A picture for the assistant to look at
+    execFileSync('ffmpeg', ['-y', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=1600x900', '-frames:v', '1', join(dir, 'still.png')]);
+    const imp = multipart({ license: 'Own footage' }, { name: 'still.png', type: 'image/png', data: readFileSync(join(dir, 'still.png')) });
+    const anImage = (await owner.req('POST', `/orgs/${orgA}/workspaces/${wsA}/media`, imp.body, { 'content-type': imp.contentType })).json().asset;
+    const pic = await owner.post(`/orgs/${orgA}/workspaces/${wsA}/image/look`, { mediaId: anImage.id });
+    expect(pic.statusCode, pic.body).toBe(200);
+    expect(Buffer.from(pic.json().picture, 'base64').subarray(0, 3)).toEqual(Buffer.from([0xff, 0xd8, 0xff]));
+    expect((await owner.post(`/orgs/${orgA}/workspaces/${wsA}/image/look`, { mediaId: src.id })).statusCode).toBe(400); // a video is not a picture
+
     // A look for the assistant: size, length and one picture of labelled stills
     const look = (await owner.post(`/orgs/${orgA}/workspaces/${wsA}/video/look`, { mediaId: src.id, pictures: 4 })).json();
     expect(look).toMatchObject({ duration: 4, width: 640, height: 360, hasSound: true });
