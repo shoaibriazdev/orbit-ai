@@ -311,6 +311,12 @@ test('the Claude panel inside Orbit writes a draft with Claude Code on this PC, 
   const panel = page.getByRole('complementary', { name: 'Orbit AI Assistant' });
   const box = panel.getByRole('textbox', { name: 'Message to the assistant' });
   await expect(box).toBeEnabled();
+  // Opened on this PC: full mode. Through the website (a Cloudflare tunnel): Orbit tools and the web only.
+  await expect(panel.getByText('Full mode on this PC.')).toBeVisible();
+  const me = await (await page.request.get('/api/auth/me')).json();
+  const statusUrl = `/api/orgs/${me.orgs[0].id}/claude-local/status`;
+  expect((await (await page.request.get(statusUrl)).json()).full).toBe(true);
+  expect((await (await page.request.get(statusUrl, { headers: { 'cf-ray': 'test', 'cf-connecting-ip': '203.0.113.9' } })).json()).full).toBe(false);
   await box.fill(`Panel draft ${stamp}`);
   await box.press('Enter');
   await expect(panel.getByText('Writing a draft')).toBeVisible();

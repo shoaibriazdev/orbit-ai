@@ -18,6 +18,7 @@ The first working release is installed on this PC, at http://localhost:3000. It 
 | Video Studio (edit, captions, reframe, title, logo, music, voiceover) | Working | API test and browser test make a real 9:16 video with FFmpeg. Captions: Whisper checked on a test clip; the media service must run |
 | Edit a video by asking the AI Assistant (raw video plus a wish in words) | Working | API test (look, many cuts, text, colour, own captions) and a browser test through the assistant panel with the stand-in |
 | AI Assistant: web search and pages, looking at pictures, live words, chat kept after reload, long messages | Working | API test (picture look) and browser test with the stand-in (picture, live words, reload) |
+| AI Assistant full mode, only when opened on the PC itself (files, commands, FFmpeg, Python in Documents\Orbit-Work; no delete, push or shutdown) | Working | Unit test of the PC-only check, browser test (on for localhost, off through a Cloudflare tunnel), real Claude Code check that delete is refused |
 | Reels & Shorts | Working | Same engine as Video Studio. Picking moments by itself needs the media service (speech to text) |
 | Voice Studio | Partly | Works with the Windows voices on this PC: English only (David, Zira). No Urdu voice installed. No voice cloning |
 | Automation Builder | Working | API tests (timing, refusals, a rule that sends drafts for approval) and a browser test. Rules never approve, schedule or publish |

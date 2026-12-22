@@ -9,7 +9,7 @@ import { Alert, Button, IconButton, Textarea, cn } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
 
-interface Status { available: boolean; installed: boolean; loggedIn: boolean; reason: string | null; ownerOnly?: boolean }
+interface Status { available: boolean; installed: boolean; loggedIn: boolean; reason: string | null; ownerOnly?: boolean; full?: boolean }
 type Item =
   | { kind: 'you'; text: string }
   | { kind: 'claude'; text: string; live?: boolean }
@@ -24,7 +24,7 @@ const LABEL: Record<string, string> = {
   find_free_images: 'Searching free pictures', import_free_image: 'Saving a free picture', list_media: 'Looking at media', upload_media: 'Uploading a file',
   list_trends_and_news: 'Reading trends and news', draft_from_story: 'Drafting from a story', dashboard: 'Reading the dashboard', notifications: 'Reading notifications', list_campaigns: 'Looking at campaigns',
   search_orbit: 'Searching Orbit', rewrite_post_part: 'Rewriting with AI', copy_post: 'Copying a post', move_posts: 'Moving posts in the calendar', edit_image: 'Editing a picture',
-  add_company_fact: 'Saving a company fact', add_news_source: 'Adding a news source', open_page: 'Opening a page', remove_item: 'Removing to the archive', edit_video: 'Editing a video', look_at_video: 'Looking at the video', look_at_picture: 'Looking at the picture', WebSearch: 'Searching the web', WebFetch: 'Reading a web page', make_shorts: 'Making short clips', transcribe_video: 'Listening to a video', make_voiceover: 'Making a voiceover',
+  add_company_fact: 'Saving a company fact', add_news_source: 'Adding a news source', open_page: 'Opening a page', remove_item: 'Removing to the archive', edit_video: 'Editing a video', look_at_video: 'Looking at the video', look_at_picture: 'Looking at the picture', WebSearch: 'Searching the web', WebFetch: 'Reading a web page', Bash: 'Running a command', Read: 'Reading a file', Write: 'Writing a file', Edit: 'Changing a file', Glob: 'Looking for files', Grep: 'Searching in files', make_shorts: 'Making short clips', transcribe_video: 'Listening to a video', make_voiceover: 'Making a voiceover',
   list_voices: 'Checking voices', check_job: 'Checking the video job', list_automations: 'Looking at rules', create_automation: 'Making a rule', update_automation: 'Changing a rule', restore_item: 'Restoring from the archive', list_removed: 'Looking in the archive', ask_to_confirm: 'Asking you to confirm',
 };
 const KEY = 'orbit-claude-session';
@@ -177,6 +177,9 @@ export function ClaudePanel({ open, onClose }: { open: boolean; onClose: () => v
             </Alert>
           ) : items.length === 0 ? (
             <div className="space-y-2 text-zinc-600 dark:text-zinc-400">
+              {status.full
+                ? <p className="rounded-lg bg-brand-50 px-3 py-2 text-brand-800 dark:bg-brand-950/40 dark:text-brand-200"><strong>Full mode on this PC.</strong> Like Claude itself, it can also make and change files and run programs (FFmpeg, Python) in its work folder, so it can edit videos and pictures, write documents and more. It never deletes; it moves things to an archive folder.</p>
+                : <p className="rounded-lg bg-zinc-100 px-3 py-2 dark:bg-ink-800">Opened through the website, so it works with Orbit's tools and the web only. Open Orbit on the PC itself (http://localhost:3000) for full mode with files and programs.</p>}
               <p>Tell the assistant what to do{company ? ` for ${company.name}` : ''}. It works in Orbit with Orbit's own tools, and it can search the web.</p>
               <p>For example: “Is hafte ke liye 3 LinkedIn post ke draft bana do” or “Aaj ke trends se ek post likho”.</p>
               <p>To show it a picture, press <strong>Add picture</strong>. For video: press <strong>Add video</strong>, choose or upload the raw video, and write how to edit it, for example “Reel bana do, umm aaa hata do, Urdu captions, shuru mein title”.</p>
